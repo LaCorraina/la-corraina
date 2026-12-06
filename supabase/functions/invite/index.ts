@@ -20,7 +20,7 @@ Deno.serve(handler(async (req) => {
   if ((same ?? 0) > 0) return fail("Ya se ha invitado a ese correo hoy.");
 
   const ok = await sendMail(email, name + SUBJ,
-    `Hola:\n\n${name} te invita a conocer La Corraina, embutidos alleranos con la receta original de Cal Xabú: chorizo, morcilla, conservas, quesos y sidra de Aller.\n\nEntra aquí para registrarte, comprar como invitado o descargar la app en tu móvil u ordenador:\n${APP_URL}\n\nSi no conoces a ${name}, ignora este mensaje.\n\nLa Corraina`);
+    `Hola:\n\n${name} te invita a conocer La Corraina, embutidos alleranos con la receta original de Ca’l Xabú: chorizo, morcilla, conservas, quesos y sidra de Aller.\n\nEntra aquí para registrarte, comprar como invitado o descargar la app en tu móvil u ordenador:\n${APP_URL}\n\nSi no conoces a ${name}, ignora este mensaje.\n\nLa Corraina`);
   if (!ok) return fail("No se pudo enviar el correo");
   return json({ ok: true });
 }));

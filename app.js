@@ -162,7 +162,7 @@ async function qrCopy(cv) {
   catch { const l = document.createElement('a'); l.href = cv.toDataURL('image/png'); l.download = 'la-corraina-qr.png'; l.click(); toast('Tu navegador no deja copiar imágenes: se ha descargado el QR') }
 }
 async function qrShare(cv) {
-  const text = 'Embutidos alleranos La Corraina, la receta original de Cal Xabú. Entra en la tienda:';
+  const text = 'Embutidos alleranos La Corraina, la receta original de Ca’l Xabú. Entra en la tienda:';
   try {
     const file = new File([await qrBlob(cv)], 'la-corraina-qr.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ title: 'La Corraina', text: text + ' ' + APP_URL, files: [file] });
@@ -181,7 +181,7 @@ ${S.me ? '' : '<label>Tu nombre<input class="in" id="ivn" required autocomplete=
   drawQR($('#invqr'), APP_URL).catch(e => toast(e.message));
 };
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-const installHTML = () => standalone() ? '' : `<button class="btn ghost" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px" data-install><img src="icons/icon-192.png" alt="" width="28" height="28" style="border-radius:6px">Descargar la app</button><p class="mini" style="margin:-8px 0 0;text-align:center">Para móvil y ordenador, con el logo de La Corraina.</p>`;
+const installHTML = () => standalone() ? '' : `<button class="btn ghost" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px" data-install><img src="icons/icon-192.png" alt="" width="28" height="28" style="border-radius:6px">Descargar la app</button><div class="plat" role="group" aria-label="Instrucciones de instalación"><button type="button" data-plat="and"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6.5 10h11v7.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM6.5 9a5.5 5.5 0 0 1 11 0zM8.5 3.5l1.2 2M15.5 3.5l-1.2 2M4.5 10.5v5M19.5 10.5v5M9.5 18.5V21M14.5 18.5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="7" r=".9" fill="currentColor"/><circle cx="14" cy="7" r=".9" fill="currentColor"/></svg>Android</button><button type="button" data-plat="ios"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.9-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.3 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.3-2.5 1.3-2.6 0 0-2.5-1-2.5-3.8zM14.1 5.8c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.7-1 2.8 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg>iPhone · iPad</button><button type="button" data-plat="pc"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M3.5 4.5h17v11h-17zM9 20h6M12 15.5V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>Ordenador</button></div>`;
 
 const loginHTML = () => {
   const t = S.setpw ? 'set' : S.ltab;
@@ -194,7 +194,7 @@ ${t === 'in' ? `<form id="fin" class="lf"><label>Correo electrónico<input class
   : `<form id="fset" class="lf"><h2>Crea tu contraseña</h2><p class="mini" style="margin:0">${S.me ? `Hola${S.me.name ? ', ' + esc(S.me.name.split(' ')[0]) : ''}. ` : ''}Elige una contraseña de al menos 8 caracteres para entrar en La Corraina.</p><label>Nueva contraseña<input class="in" id="np" type="password" minlength="8" required autocomplete="new-password"></label><label>Repítela<input class="in" id="np2" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="serr"></p><button class="btn red" type="submit">Guardar y entrar</button></form>`}
 ${t !== 'set' ? `<div class="or"><span>o</span></div><button class="btn ghost" style="width:100%" data-guest>Entrar sin registrarme</button><p class="mini" style="margin:8px 0 0;text-align:center">Podrás comprar igual: te pediremos los datos de envío al hacer el pedido.</p>` : ''}</div>
 ${t !== 'set' ? installHTML() + `<div class="lqr"><button type="button" class="qrz" data-qrbig title="Pulsa para ampliar" aria-label="Ampliar el código QR"><canvas id="lgqr"></canvas></button><div><b>Comparte La Corraina</b><p class="mini" style="margin:4px 0 10px">Escanea este código con otro móvil o compártelo: abre esta misma pantalla para entrar o descargar la app.</p>${qrBtns('lgqr')}</div></div>` : ''}
-<p class="who" style="text-align:center">La receta original de <b>Cal Xabú</b></p><button class="lnk" style="justify-self:center" data-credits>Créditos de las fotos</button></div>`
+<a class="cxl" href="https://calxabu.es/" target="_blank" rel="noopener" title="Hotel Restaurante Ca’l Xabú" aria-label="La receta original de Ca’l Xabú. Visitar calxabu.es"><span>La receta original de</span><svg viewBox="0 0 182 106" role="img" aria-hidden="true"><filter id="cxf" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.6 -.6 -.6 0 1.45" result="m"/><feFlood class="cxfl" result="c"/><feComposite in="c" in2="m" operator="in"/></filter><image href="img/calxabu.png" width="182" height="106" filter="url(#cxf)"/></svg></a></div>`
 };
 
 const priceHTML = p => onOf(p) ? `<span class="pw"><span class="pr off">${eur(pvp(p))}</span><s class="old">${eur(p.price)}</s></span>` : `<span class="pr">${eur(p.price)}</span>`;
@@ -359,7 +359,7 @@ tienda() {
     return `<div class="head"><div><div class="crumb"><button data-shop>Tienda</button>›<span>${esc(c.name)}</span></div><h1>${esc(c.name)}</h1><p>${esc(c.description || '')}</p></div><div class="tools">${btns}</div></div>${grid(list)}<p class="note">${shipNote()}</p>`
   }
   const of = vis.filter(onOf);
-  return `<div class="head"><div><h1>Del ahumadero a tu mesa</h1><p>Productos de Aller, con la receta de Cal Xabú. Elige una categoría.</p></div><div class="tools">${srch}<button class="btn red" data-go="cesta">Ver cesta · ${cartQ()}</button></div></div>
+  return `<div class="head"><div><h1>Del ahumadero a tu mesa</h1><p>Productos de Aller, con la receta de Ca’l Xabú. Elige una categoría.</p></div><div class="tools">${srch}<button class="btn red" data-go="cesta">Ver cesta · ${cartQ()}</button></div></div>
  <div class="cg">${of.length ? `<button class="cc ofc" data-cat="ofertas"><div class="art">${pic(of[0])}<span class="ofr">-%</span><span class="ofb">Oferta</span></div><div class="cb"><h3>Ofertas</h3><small>${of.length} artículo${of.length > 1 ? 's' : ''} rebajado${of.length > 1 ? 's' : ''}</small></div></button>` : ''}${cs.map(c => { const n = vis.filter(p => p.category_id === c.id).length; return `<button class="cc" data-cat="${c.id}"><div class="art">${catPic(c)}</div><div class="cb"><h3>${esc(c.name)}</h3><small>${esc(c.description || '')}</small><small><b>${n} artículo${n === 1 ? '' : 's'}</b></small></div></button>` }).join('')}</div>
  <p class="note">${shipNote()}</p>`
 },
@@ -557,10 +557,10 @@ async function startPay(orderId, guestToken) {
 let installEv = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e });
 window.addEventListener('appinstalled', () => { installEv = null; toast('App instalada') });
-const installHelp = () => {
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const and = /android/i.test(navigator.userAgent);
-  dlg(`<h2>Instalar La Corraina</h2>${ios ? '<ol><li>Abre esta página en <b>Safari</b>.</li><li>Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Añadir a pantalla de inicio</b> y confirma.</li></ol>' : and ? '<ol><li>Abre esta página en <b>Chrome</b>.</li><li>Pulsa el menú <b>⋮</b> arriba a la derecha.</li><li>Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.</li></ol>' : '<ol><li>Abre esta página en <b>Chrome</b> o <b>Edge</b>.</li><li>Pulsa el icono de instalar que aparece a la derecha de la barra de direcciones, o el menú <b>⋮</b> › <b>Instalar La Corraina</b>.</li></ol>'}<p class="mini">Aparecerá el icono de La Corraina en tu móvil o en tu escritorio y se abrirá como una aplicación.</p><div style="display:flex;justify-content:end"><button class="btn" data-dclose>Entendido</button></div>`)
+const installHelp = pl => {
+  const ios = pl ? pl === 'ios' : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const and = pl ? pl === 'and' : /android/i.test(navigator.userAgent);
+  dlg(`<h2>Instalar La Corraina${pl === 'ios' ? ' en iPhone o iPad' : pl === 'and' ? ' en Android' : pl === 'pc' ? ' en el ordenador' : ''}</h2>${ios ? '<ol><li>Abre esta página en <b>Safari</b>.</li><li>Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Añadir a pantalla de inicio</b> y confirma.</li></ol>' : and ? '<ol><li>Abre esta página en <b>Chrome</b>.</li><li>Pulsa el menú <b>⋮</b> arriba a la derecha.</li><li>Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.</li></ol>' : '<ol><li>Abre esta página en <b>Chrome</b> o <b>Edge</b>.</li><li>Pulsa el icono de instalar que aparece a la derecha de la barra de direcciones, o el menú <b>⋮</b> › <b>Instalar La Corraina</b>.</li></ol>'}<p class="mini">Aparecerá el icono de La Corraina en tu móvil o en tu escritorio y se abrirá como una aplicación.</p><div style="display:flex;justify-content:end"><button class="btn" data-dclose>Entendido</button></div>`)
 };
 
 // ---------- eventos ----------
@@ -604,6 +604,7 @@ document.addEventListener('click', async e => {
   if (d.ltab) { S.ltab = d.ltab; render(); return }
   if ('guest' in d) { S.guest = true; S.view = 'tienda'; await loadAll(); render(); return }
   if ('toreg' in d) { S.guest = false; S.ltab = 'reg'; render(); return }
+  if (d.plat) { if (installEv && (d.plat === 'pc' ? !/android|iphone|ipad/i.test(navigator.userAgent) : d.plat === 'and' && /android/i.test(navigator.userAgent))) { installEv.prompt(); const rr = await installEv.userChoice; if (rr.outcome === 'accepted') installEv = null } else installHelp(d.plat); return }
   if ('install' in d) { if (installEv) { installEv.prompt(); const r = await installEv.userChoice; if (r.outcome === 'accepted') installEv = null } else installHelp(); return }
   if ('forgot' in d) {
     const em = $('#le').value.trim().toLowerCase(); if (!em) { $('#lerr').textContent = 'Escribe tu correo y vuelve a pulsar.'; $('#le').focus(); return }
@@ -723,7 +724,7 @@ document.addEventListener('submit', async e => {
       try { await fn('invite', { email: em, name: nm }); $('#dlg').close(); toast('Invitación enviada a ' + em); }
       catch (er) {
         if (/sin configurar|no se pudo enviar/i.test(er.message)) {
-          const body = `Hola:\n\n${nm} te invita a conocer La Corraina, embutidos alleranos con la receta original de Cal Xabú.\n\nEntra aquí para registrarte, comprar o descargar la app:\n${APP_URL}\n`;
+          const body = `Hola:\n\n${nm} te invita a conocer La Corraina, embutidos alleranos con la receta original de Ca’l Xabú.\n\nEntra aquí para registrarte, comprar o descargar la app:\n${APP_URL}\n`;
           location.href = 'mailto:' + encodeURIComponent(em) + '?subject=' + encodeURIComponent(nm + ' te invita a La Corraina') + '&body=' + encodeURIComponent(body);
           $('#iverr').textContent = 'Te hemos abierto tu programa de correo con la invitación lista para enviar.';
         } else $('#iverr').textContent = er.message;

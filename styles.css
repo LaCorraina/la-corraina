@@ -314,8 +314,8 @@ main{padding-top:20px}
 .qrz{padding:0;border:0;background:none;cursor:zoom-in;display:block;min-height:0}.qrz canvas{display:block}.qrw.big canvas{width:min(420px,82vw)}
 /* entrada: todo en una pantalla */
 .lg .stamp{justify-self:center;width:100%}
-.lg>.who{margin:0;text-align:center}
-.lg>[data-credits]{min-height:28px}
+
+
 @media(min-width:900px) and (min-height:560px){
 .lg{max-width:1040px;min-height:100vh;box-sizing:border-box;padding:24px 32px;grid-template-columns:minmax(0,1fr) minmax(0,460px);grid-template-rows:repeat(6,auto);column-gap:56px;row-gap:14px;align-content:center}
 .lg>*{grid-column:1}
@@ -326,7 +326,7 @@ main{padding-top:20px}
 }
 @media(max-width:600px){
 .lg{gap:10px;padding:10px 14px 16px}
-.lg .stamp{max-width:min(170px,22vh)}
+.lg .stamp{max-width:min(128px,16vh)}
 .lgc{padding:14px}
 .lt{margin-bottom:12px}
 .lf{gap:8px}
@@ -337,6 +337,18 @@ main{padding-top:20px}
 .lqr p.mini{display:none}
 .lqr .qrb .btn{min-height:34px;padding:0 10px;font-size:13px}
 .lqr b{display:block;margin-bottom:6px}
-.lg>.who b{font-size:20px}
+
 }
-@media(max-width:600px){.lg>.who{display:none}}
+
+
+/* plataformas de instalación */
+.plat{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:-6px}
+.plat button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1.5px solid var(--line);border-radius:99px;background:none;color:var(--ink);font:500 13px Poppins,sans-serif;cursor:pointer}
+.plat button:hover{border-color:var(--ink);background:var(--card)}
+/* firma Ca’l Xabú */
+.cxl{justify-self:center;display:inline-flex;align-items:center;gap:12px;color:var(--soft);text-decoration:none;font-size:14px;letter-spacing:.02em;padding:4px 10px;border-radius:12px;transition:background .2s}
+.cxl svg{width:120px;height:auto;display:block}
+.cxl .cxfl{flood-color:var(--ink)}
+.cxl:hover{background:var(--card)}.cxl:hover .cxfl{flood-color:var(--red)}
+.cxl span{font-style:italic}
+@media(max-width:600px){.plat{margin-top:-2px;gap:6px}.plat button{min-height:30px;padding:0 9px;font-size:12px}.cxl{gap:8px;font-size:12px;padding:0 6px}.cxl svg{width:60px}}
