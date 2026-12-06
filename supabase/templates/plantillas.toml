@@ -1,5 +1,5 @@
 [auth.email.template.invite]
-subject = "Bienvenido a La Corraina: crea tu contraseña"
+subject = "¡Gracias por unirte a La Corraina! Crea tu contraseña"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
