@@ -394,3 +394,4 @@ main{padding-top:20px}
 }
 @media(min-width:601px){.lgh{display:block;text-align:center}.lgh .cxl{display:none}.lg .lgh .stamp{width:min(260px,30vh);margin:0 auto}}
 @media(max-width:600px){.cxd{display:none!important}}
+.cxd{gap:14px}.cxd span{font:600 26px/1 Caveat,cursive;font-style:normal;color:var(--ink);opacity:.8;letter-spacing:0}.cxd svg{width:150px}.cxd:hover{background:none}.cxd:hover span{color:var(--red);opacity:1}
