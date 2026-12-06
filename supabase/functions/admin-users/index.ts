@@ -24,20 +24,20 @@ Deno.serve(handler(async (req) => {
     }
     case "invite": {
       const email = String(b.email ?? "").trim().toLowerCase();
-      const role = b.role === "admin" ? "admin" : "cliente";
+      const role = ["admin", "distribuidor"].includes(b.role) ? b.role : "cliente";
       const data: Record<string, string> = {};
       for (const f of FIELDS) data[f] = String(b[f] ?? "");
       const { data: r, error } = await sb.auth.admin.inviteUserByEmail(email, { data, redirectTo: APP_URL });
       if (error) return fail(/already|registered|exists/i.test(error.message) ? "Ya existe un usuario con ese correo" : error.message);
       await sb.from("profiles").update({ role, ...data }).eq("id", r.user.id);
-      return json({ ok: true });
+      return json({ ok: true, id: r.user.id });
     }
     case "update": {
       const upd: Record<string, string> = {};
       for (const f of FIELDS) if (f in b) upd[f] = String(b[f] ?? "");
-      if (b.role === "admin" || b.role === "cliente") {
+      if (["admin", "cliente", "distribuidor"].includes(b.role)) {
         if (b.id === me.id && b.role !== "admin") return fail("No puedes quitarte el perfil de administrador");
-        if (b.role === "cliente" && (await activeAdmins(b.id)) < 1) return fail("Debe quedar al menos un administrador activo");
+        if (b.role !== "admin" && (await activeAdmins(b.id)) < 1) return fail("Debe quedar al menos un administrador activo");
         upd.role = b.role;
       }
       if (b.email) {

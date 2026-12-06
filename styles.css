@@ -437,3 +437,12 @@ h1 .ib{width:22px;height:22px;font-size:14px;vertical-align:.35em}
 .lotc{display:block;margin-top:3px;font-style:italic}
 .lotb{font-size:11px;padding:1px 8px;margin-left:4px}
 textarea.in{font:inherit;line-height:1.45}
+
+/* distribuidores */
+.dstx{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.dstr{display:grid;gap:6px}
+.dstr label{display:flex;align-items:center;justify-content:space-between;gap:10px;font:400 14px Poppins}
+.dpi{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.dpi .in{width:74px;height:34px;padding:0 8px;text-align:right}
+.dsta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px}
+.dtag{display:block;font:600 11px Poppins;color:var(--olive);letter-spacing:.02em}
