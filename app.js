@@ -54,6 +54,9 @@ const prod = id => S.prods.find(p => p.id == id);
 const catName = id => (S.cats.find(c => c.id == id) || {}).name || '';
 const pcats = p => ((p.cat_ids && p.cat_ids.length) ? p.cat_ids : p.category_id ? [p.category_id] : []).map(Number);
 const inCat = (p, id) => pcats(p).includes(+id);
+const isLot = p => !!(p && p.components && p.components.length);
+const lotTxt = p => (p.components || []).map(c => { const x = prod(c.id); return x ? c.qty + '× ' + x.name : '' }).filter(Boolean).join(', ');
+const lotSum = p => r2((p.components || []).reduce((s, c) => { const x = prod(c.id); return s + (x ? pvp(x) * c.qty : 0) }, 0));
 const catNames = p => pcats(p).map(catName).filter(Boolean).join(', ');
 const LOGO = '<svg class="ph" viewBox="0 0 300 240" style="padding:14%;color:var(--ink)" aria-hidden="true"><use href="#logo"/></svg>';
 const pic = p => p.images && p.images.length ? `<img class="ph" src="${esc(p.images[0])}" alt="" loading="lazy">` : LOGO;
@@ -211,7 +214,7 @@ ${t !== 'set' ? installHTML() + `<div class="lqr"><button type="button" class="q
 const priceHTML = p => onOf(p) ? `<span class="pw"><span class="pr off">${eur(pvp(p))}</span><s class="old">${eur(p.price)}</s></span>` : `<span class="pr">${eur(p.price)}</span>`;
 const cardHTML = (p, pre) => {
   const inC = !pre && S.cart[p.id] || 0, dis = pre ? 'disabled' : '';
-  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art">${pic(p)}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(S.view === 'tienda' && S.cat && inCat(p, S.cat) ? S.cat : (pcats(p)[0] || p.category_id)) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small><div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
+  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art">${pic(p)}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(S.view === 'tienda' && S.cat && inCat(p, S.cat) ? S.cat : (pcats(p)[0] || p.category_id)) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small>${isLot(p) && lotTxt(p) && lotTxt(p) !== p.description ? `<small class="lotc">Incluye: ${esc(lotTxt(p))}</small>` : ''}<div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
  ${`<div class="buy"><span class="qty"><button type="button" ${dis} data-qd="${p.id}" data-d="-1" aria-label="Una unidad menos">−</button><input class="qin" ${dis} type="number" min="1" max="99" value="${pre ? 1 : qv(p.id)}" data-qi="${p.id}" aria-label="Unidades de ${esc(p.name)}"><button type="button" ${dis} data-qd="${p.id}" data-d="1" aria-label="Una unidad más">+</button></span><button type="button" class="btn red" ${pre ? 'disabled' : ''} data-add="${p.id}">Añadir</button></div>`}</div></article>`
 };
 const stHTML = o => `<span class="st s-${STC[o.status]}">${STL[o.status]}</span>`;
@@ -327,8 +330,8 @@ articulos() {
   const q = S.aq.trim().toLowerCase();
   const all = live(), list = all.filter(p => !q || (p.name + ' ' + catNames(p)).toLowerCase().includes(q));
   const PGx = pager('articulos', list);
-  return `<div class="head"><div><h1>Artículos</h1><p>${all.length} artículos · ${all.filter(onOf).length} en oferta · ${all.filter(p => !p.visible).length} ocultos.</p></div><div class="tools"><input class="srch" id="aq" type="search" placeholder="Buscar artículo" value="${esc(S.aq)}" aria-label="Buscar artículo"><button class="btn red" data-newp>Nuevo artículo</button></div></div>
- <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${PGx.list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catNames(p))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>${PGx.html}
+  return `<div class="head"><div><h1>Artículos</h1><p>${all.length} artículos · ${all.filter(onOf).length} en oferta · ${all.filter(p => !p.visible).length} ocultos.</p></div><div class="tools"><input class="srch" id="aq" type="search" placeholder="Buscar artículo" value="${esc(S.aq)}" aria-label="Buscar artículo"><button class="btn red" data-newp>Nuevo artículo</button><button class="btn red" data-newlot>Nuevo lote</button></div></div>
+ <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${PGx.list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b>${isLot(p) ? ' <span class="st s-preparado lotb">Lote</span>' : ''}<div class="mini">${isLot(p) ? esc(lotTxt(p)) + ' · ' : ''}${esc(catNames(p))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>${PGx.html}
  <p class="note">Ocultar retira el artículo de la tienda sin borrarlo. Eliminar lo quita del catálogo; los pedidos ya hechos conservan su nombre y precio.</p>`
 },
 categorias() {
@@ -636,11 +639,20 @@ const ordDlg = o => {
 let D = null;
 const imgsHTML = () => D.imgs.map((x, i) => `<figure class="${i ? '' : 'cov'}"><img src="${esc(x.url)}" alt="Imagen ${i + 1}"><button type="button" class="rm" data-rmi="${i}" aria-label="Quitar imagen">×</button>${i ? `<button type="button" class="cv" data-cvi="${i}">Portada</button>` : '<button type="button" class="cv" tabindex="-1">Portada ✓</button>'}</figure>`).join('') + (D.imgs.length < 6 ? '<label class="drop" title="Añadir imágenes">+<input type="file" id="pimg" accept="image/*" multiple aria-label="Añadir imágenes"></label>' : '');
 const pvHTML = () => cardHTML({ ...D, id: 'pre', images: D.imgs.map(x => x.url) }, true) + (onOf(D) ? `<p class="mini" style="margin:0">El cliente ahorra ${eur(D.price - pvp(D))} por unidad.</p>` : '<p class="mini" style="margin:0">Así lo verá el cliente en la tienda.</p>');
-const refreshPF = () => { $('#pvw').innerHTML = pvHTML(); $('#imgs').innerHTML = imgsHTML(); $('#ofx').classList.toggle('on', D.on_offer); $('#ofx').querySelectorAll('.oi').forEach(x => x.disabled = !D.on_offer) };
-const prodForm = p => {
+const lotHTML = () => {
+  const s = lotSum(D), save = s > 0 && D.price > 0 ? s - D.price : 0;
+  return (D.components.length ? `<div class="lotr">${D.components.map((c, i) => { const x = prod(c.id); if (!x) return ''; return `<div><span>${esc(x.name)}<small class="mini"> · ${eur(pvp(x))}/ud.</small></span><input class="in" type="number" min="1" max="99" value="${c.qty}" data-lq="${i}" aria-label="Unidades de ${esc(x.name)}"><b>${eur(pvp(x) * c.qty)}</b><button type="button" class="rmv" data-lrm="${i}" aria-label="Quitar ${esc(x.name)} del lote" title="Quitar"><svg width="16" height="16"><use href="#i-del"/></svg></button></div>` }).join('')}</div>` : '<p class="mini" style="margin:0 0 8px">Añade al menos un artículo.</p>')
+   + (s ? `<div class="lots"><span>Por separado: <b>${eur(s)}</b>${D.price > 0 ? ` · Precio del lote: <b>${eur(D.price)}</b>${save > 0 ? ` · <span style="color:var(--ok)">ahorro ${eur(save)} (${Math.round(save / s * 100)} %)</span>` : save < 0 ? ' · <span style="color:var(--warn)">más caro que por separado</span>' : ''}` : ''}</span><span class="lotq">Precio:${[0, 5, 10, 15, 20].map(k => `<button type="button" class="chip" data-lpr="${k}">${k ? '−' + k + ' %' : 'Igual'}</button>`).join('')}<button type="button" class="chip" data-ldesc>Usar como descripción</button></span></div>` : '');
+};
+const refreshPF = () => { if ($('#lotl')) $('#lotl').innerHTML = lotHTML(); $('#pvw').innerHTML = pvHTML(); $('#imgs').innerHTML = imgsHTML(); $('#ofx').classList.toggle('on', D.on_offer); $('#ofx').querySelectorAll('.oi').forEach(x => x.disabled = !D.on_offer) };
+const prodForm = (p, lot) => {
   D = p ? { ...p, cat_ids: pcats(p), imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', cat_ids: [], description: '', price: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
-  const g = dlg(`<form id="pf" data-id="${p ? p.id : ''}"><h2 style="margin-bottom:14px">${p ? 'Editar artículo' : 'Nuevo artículo'}</h2><div class="pfg"><div style="display:grid;gap:12px">
- <label>Nombre<input class="in" id="pn" required value="${esc(D.name)}"></label>
+  D.lot = !!(lot || isLot(p)); D.components = (p && p.components || []).map(c => ({ id: +c.id, qty: +c.qty || 1 }));
+  if (D.lot && !p) { D.cat_ids = [/lote|cesta/i, /^otros$/i].map(rx => (S.cats.find(c => rx.test(c.name)) || {}).id).filter(Boolean); D.category_id = D.cat_ids[0] || '' }
+  const T = D.lot ? (p ? 'Editar lote' : 'Nuevo lote') : (p ? 'Editar artículo' : 'Nuevo artículo');
+  const g = dlg(`<form id="pf" data-id="${p ? p.id : ''}"><h2 style="margin-bottom:14px">${T}</h2><div class="pfg"><div style="display:grid;gap:12px">
+ <label>Nombre<input class="in" id="pn" required value="${esc(D.name)}" ${D.lot ? 'placeholder="Lote La Corraina, Cesta de Navidad…"' : ''}></label>
+ ${D.lot ? `<div class="lotx"><div class="lbh">Artículos del lote ${ib('Elige los artículos que forman el lote y cuántas unidades lleva de cada uno. Verás lo que costarían comprados por separado para fijar el precio del lote; los botones de descuento lo calculan por ti.')}</div><div id="lotl"></div><select class="in" id="ladd" aria-label="Añadir artículo al lote"><option value="">+ Añadir artículo al lote…</option>${live().filter(x => !isLot(x) && (!p || x.id !== p.id)).map(x => `<option value="${x.id}">${esc(x.name)} · ${eur(pvp(x))}</option>`).join('')}</select></div>` : ''}
  <label>Precio PVP (€, IVA incl.)<input class="in" id="pp" required inputmode="decimal" value="${D.price ? fx(D.price) : ''}"></label>
  <div><div class="lbh">Categorías ${ib('Marca todas las secciones de la tienda en las que quieres que aparezca el artículo. La primera que marques es la principal: es la que se ve en la etiqueta de la ficha.')}</div><div class="cks">${S.cats.map(c => `<label class="ck"><input type="checkbox" data-pcat="${c.id}" ${D.cat_ids.includes(c.id) ? 'checked' : ''}>${esc(c.name)}</label>`).join('') || '<span class="mini">Crea antes alguna categoría.</span>'}</div></div>
  <label>Descripción o formato (opcional)<input class="in" id="pw" placeholder="Ristra 500 g" value="${esc(D.description)}"></label>
@@ -650,7 +662,7 @@ const prodForm = p => {
  <label class="ck"><input type="checkbox" id="pa" ${D.visible ? 'checked' : ''}>Visible en la tienda</label>
  <p class="err" id="perr"></p></div>
  <div class="pv"><div style="font:500 14px Poppins">Vista del cliente</div><div id="pvw"></div></div></div>
- <div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap;margin-top:16px"><button type="button" class="btn ghost" data-dclose>Cancelar</button><button class="btn red" type="submit">${p ? 'Guardar cambios' : 'Crear artículo'}</button></div></form>`);
+ <div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap;margin-top:16px"><button type="button" class="btn ghost" data-dclose>Cancelar</button><button class="btn red" type="submit">${p ? 'Guardar cambios' : D.lot ? 'Crear lote' : 'Crear artículo'}</button></div></form>`);
   g.classList.add('wide'); refreshPF();
 };
 const shrink = f => new Promise((ok, ko) => { const r = new FileReader(); r.onerror = ko; r.onload = () => { const im = new Image(); im.onerror = ko; im.onload = () => { const m = 1200, k = Math.min(1, m / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(), 'image/jpeg', .84) }; im.src = r.result }; r.readAsDataURL(f) });
@@ -735,6 +747,7 @@ const installHelp = pl => {
 
 // ---------- eventos ----------
 document.addEventListener('input', e => {
+  if (e.target.dataset.lq || e.target.id === 'ladd') return;
   if (e.target.id === 'cps') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('#cpl [data-pn]').forEach(l => l.hidden = !!q && !l.dataset.pn.includes(q)); return }
   if (D && e.target.dataset.pcat) { const c = +e.target.dataset.pcat; D.cat_ids = e.target.checked ? [...new Set([...D.cat_ids, c])] : D.cat_ids.filter(x => x !== c); D.category_id = D.cat_ids[0] || ''; refreshPF(); return }
   if (D && e.target.closest('#pf')) {
@@ -752,6 +765,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pimg' && D) { const fs = [...t.files].filter(f => f.type.startsWith('image/')).slice(0, 6 - D.imgs.length); for (const f of fs) { try { const b = await shrink(f); D.imgs.push({ blob: b, url: URL.createObjectURL(b) }) } catch { toast('No se pudo leer ' + f.name) } } refreshPF(); return }
   if (t.id === 'cimg' && CD) { const f = t.files[0]; if (f) shrink(f).then(b => { CD.img = { blob: b, url: URL.createObjectURL(b) }; $('#cimgs').innerHTML = cimgHTML() }).catch(() => toast('No se pudo leer la imagen')); return }
+  if (t.id === 'ladd' && D && t.value) { const id = +t.value, c = D.components.find(x => x.id === id); if (c) c.qty++; else D.components.push({ id, qty: 1 }); t.value = ''; refreshPF(); return }
+  if (t.dataset.lq && D) { const c = D.components[+t.dataset.lq]; if (c) c.qty = Math.min(99, Math.max(1, parseInt(t.value) || 1)); refreshPF(); return }
   if (t.id === 'ffa') { $('#fbox').hidden = !t.checked; $('#fnif').required = t.checked; return }
   if (t.dataset.qi) { const p = prod(t.dataset.qi), left = 99; QTY[p.id] = Math.min(left, Math.max(1, parseInt(t.value) || 1)); t.value = QTY[p.id]; return }
   if (t.dataset.ci) { const p = prod(t.dataset.ci), v = Math.min(99, Math.max(0, parseInt(t.value) || 0)); if (v) S.cart[p.id] = v; else delete S.cart[p.id]; saveCart(); render(); return }
@@ -815,6 +830,10 @@ document.addEventListener('click', async e => {
   if (d.delcok) { $('#dlg').close(); if (await act(async () => must(await sb.from('categories').delete().eq('id', d.delcok)), 'Categoría eliminada')) { S.cats = S.cats.filter(c => c.id != d.delcok); render() } return }
   if ('rmci' in d) { CD.img = null; $('#cimgs').innerHTML = cimgHTML(); return }
   if ('newp' in d) { prodForm(null); return }
+  if ('newlot' in d) { prodForm(null, true); return }
+  if (d.lrm !== undefined && D) { D.components.splice(+d.lrm, 1); refreshPF(); return }
+  if (d.lpr !== undefined && D) { const s = lotSum(D); if (s) { D.price = r2(s * (1 - +d.lpr / 100)); $('#pp').value = fx(D.price); if (D.on_offer) $('#ppo').value = fx(pvp(D)); refreshPF() } return }
+  if ('ldesc' in d && D) { D.description = lotTxt(D); $('#pw').value = D.description; refreshPF(); return }
   if (d.edp) { prodForm(prod(d.edp)); return }
   if (d.vis) { const p = prod(d.vis); if (await upd('products', p.id, { visible: !p.visible }, `${p.name} ${p.visible ? 'oculto' : 'visible'} en la tienda`)) { p.visible = !p.visible; render() } return }
   if (d.delp) { const p = prod(d.delp); confirmDlg(`¿Eliminar «${esc(p.name)}»?`, 'Dejará de aparecer en la tienda y en este listado. Los pedidos que ya lo incluyen conservan su nombre y precio. Si solo quieres retirarlo un tiempo, usa «En tienda».', 'Eliminar', `data-delok="${p.id}"`); return }
@@ -954,14 +973,15 @@ document.addEventListener('submit', async e => {
     if (id === 'pf') {
       const err = $('#perr');
       if (!D.name.trim() || !D.cat_ids.length) { err.textContent = 'Escribe el nombre y marca al menos una categoría.'; return }
+      if (D.lot && D.components.reduce((s, c) => s + c.qty, 0) < 2) { err.textContent = 'Un lote necesita al menos dos unidades: añade artículos o sube las cantidades.'; return }
       if (!(D.price > 0)) { err.textContent = 'Indica un precio mayor que 0.'; $('#pp').focus(); return }
       if (D.on_offer && !(D.offer_pct > 0)) { err.textContent = 'Indica el porcentaje o el PVP de la oferta, o desmarca «En oferta».'; $('#ppct').focus(); return }
       err.textContent = D.imgs.some(x => x.blob) ? 'Subiendo imágenes…' : '';
       const images = []; for (const x of D.imgs) images.push(x.blob ? await upload(x.blob, 'articulos') : x.url);
-      const data = { name: D.name.trim(), category_id: D.cat_ids[0], cat_ids: D.cat_ids, description: D.description.trim(), price: r2(D.price), on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images };
+      const data = { name: D.name.trim(), category_id: D.cat_ids[0], cat_ids: D.cat_ids, description: D.description.trim(), price: r2(D.price), on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images, components: D.lot ? D.components : [] };
       const pid = f.dataset.id;
       if (pid) must(await sb.from('products').update(data).eq('id', pid)); else must(await sb.from('products').insert(data));
-      $('#dlg').close(); await reload(); toast(pid ? 'Artículo actualizado' : 'Artículo creado'); return
+      $('#dlg').close(); await reload(); toast(D.lot ? (pid ? 'Lote actualizado' : 'Lote creado') : (pid ? 'Artículo actualizado' : 'Artículo creado')); return
     }
     if (id === 'chk') {
       const its = Object.entries(S.cart).filter(([, q]) => q > 0).map(([pid, qty]) => ({ id: +pid, qty })); if (!its.length) return;

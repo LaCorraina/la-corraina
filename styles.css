@@ -424,3 +424,15 @@ h1 .ib{width:22px;height:22px;font-size:14px;vertical-align:.35em}
 .pgr .btn[disabled]{opacity:.4;cursor:default}
 .unrow td:first-child b{color:var(--red)}
 .unrow{background:color-mix(in srgb,var(--red) 6%,transparent)}
+
+/* lotes */
+.lotx{border:1.5px dashed var(--olive);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.lotr{display:grid;gap:6px}
+.lotr>div{display:grid;grid-template-columns:1fr 64px 76px 32px;gap:8px;align-items:center;font-size:14px}
+.lotr .in{height:34px;padding:0 6px;text-align:center}
+.lotr b{text-align:right;font-weight:600}
+.lots{display:grid;gap:6px;font-size:13.5px}
+.lotq{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lotq .chip{min-height:28px;padding:0 10px;font-size:12.5px}
+.lotc{display:block;margin-top:3px;font-style:italic}
+.lotb{font-size:11px;padding:1px 8px;margin-left:4px}
