@@ -31,3 +31,17 @@ verify_jwt = false
 
 [functions.invite]
 verify_jwt = false
+
+[auth.email.template.invite]
+subject = "¡Gracias por unirte a La Corraina! Crea tu contraseña"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "La Corraina: elige tu nueva contraseña"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "La Corraina: confirma tu nuevo correo"
+content_path = "./supabase/templates/email_change.html"
+
+
