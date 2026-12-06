@@ -1,0 +1,5 @@
+.defs.svg
+supabase/.temp/
+supabase/.branches/
+.env
+*.local

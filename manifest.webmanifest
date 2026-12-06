@@ -1,0 +1,31 @@
+{
+  "name": "La Corraina · Embutidos alleranos",
+  "short_name": "La Corraina",
+  "description": "Tienda y pedidos de La Corraina. La receta original de Cal Xabú.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c9c58a",
+  "theme_color": "#c9c58a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

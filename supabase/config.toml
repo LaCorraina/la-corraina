@@ -1,0 +1,19 @@
+project_id = "la-corraina"
+
+[functions.register]
+verify_jwt = false
+
+[functions.messages]
+verify_jwt = false
+
+[functions.pay-start]
+verify_jwt = false
+
+[functions.pay-notify]
+verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = false
+
+[functions.orders-ship]
+verify_jwt = false
