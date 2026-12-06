@@ -436,3 +436,4 @@ h1 .ib{width:22px;height:22px;font-size:14px;vertical-align:.35em}
 .lotq .chip{min-height:28px;padding:0 10px;font-size:12.5px}
 .lotc{display:block;margin-top:3px;font-style:italic}
 .lotb{font-size:11px;padding:1px 8px;margin-left:4px}
+textarea.in{font:inherit;line-height:1.45}

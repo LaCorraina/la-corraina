@@ -80,3 +80,15 @@ export function handler(fn: (req: Request) => Promise<Response>) {
     try { return await fn(req); } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
   };
 }
+
+// Correos que reciben los avisos internos (varios, separados por comas, punto y coma o saltos de línea)
+export function adminMails(s: { admin_email?: string } | null): string[] {
+  const list = String(s?.admin_email ?? "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase())
+    .filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  const uniq = [...new Set(list)];
+  if (!uniq.length && smtpUser()) uniq.push(smtpUser());
+  return uniq;
+}
+export async function notifyAdmins(s: { admin_email?: string } | null, subject: string, text: string) {
+  for (const to of adminMails(s)) await sendMail(to, subject, text);
+}

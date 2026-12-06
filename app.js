@@ -57,6 +57,7 @@ const inCat = (p, id) => pcats(p).includes(+id);
 const isLot = p => !!(p && p.components && p.components.length);
 const lotTxt = p => (p.components || []).map(c => { const x = prod(c.id); return x ? c.qty + '× ' + x.name : '' }).filter(Boolean).join(', ');
 const lotSum = p => r2((p.components || []).reduce((s, c) => { const x = prod(c.id); return s + (x ? pvp(x) * c.qty : 0) }, 0));
+const admList = v => [...new Set(String(v || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
 const catNames = p => pcats(p).map(catName).filter(Boolean).join(', ');
 const LOGO = '<svg class="ph" viewBox="0 0 300 240" style="padding:14%;color:var(--ink)" aria-hidden="true"><use href="#logo"/></svg>';
 const pic = p => p.images && p.images.length ? `<img class="ph" src="${esc(p.images[0])}" alt="" loading="lazy">` : LOGO;
@@ -379,7 +380,7 @@ datos() {
   const F = (id, l, v, ty, ph) => `<label>${l}<input class="in" id="${id}" ${ty ? `type="${ty}"` : ''} value="${esc(v || '')}" placeholder="${ph || ''}"></label>`;
   return `<div class="head"><div><h1>Datos de contacto</h1><p>Es lo que ve el cliente en su apartado Contacto. Los campos vacíos aparecen como «Por definir»; el horario y las redes vacías no se muestran.</p></div></div>
  <form id="fdat" class="two"><div class="box" style="display:grid;gap:12px"><h2>Para el cliente</h2>${F('ktel', 'Teléfono', ct.tel, 'tel', '985 000 000')}${F('kmail', 'Correo de contacto', ct.mail, 'email')}${F('kwa', 'WhatsApp', ct.wa, 'tel')}${F('kdir', 'Dirección', ct.dir, '', 'Calle, nº, Moreda de Aller')}${F('khor', 'Horario', ct.hor, '', 'Lunes a viernes, 9:00–14:00')}${F('kweb', 'Web', ct.web, 'url', APP_URL)}</div><div class="box" style="display:grid;gap:12px;align-content:start"><h2>Redes sociales</h2><p class="mini" style="margin:0">Pega el enlace de cada perfil (o el @usuario). El cliente las verá como iconos. Deja vacías las que no uséis.</p>${SOC.map(([k, l]) => F('k' + k, l, ct[k], '', SOCPH[k])).join('')}</div><div class="box" style="display:grid;gap:12px"><h2>Presentación</h2><label>Texto de presentación<textarea class="in" id="kintro" rows="3" style="height:auto;padding:10px 12px" placeholder="Estamos en Aller (Asturias)…">${esc(ct.intro || '')}</textarea></label></div>
- <div class="box" style="display:grid;gap:12px;align-content:start"><h2>Avisos internos</h2>${F('adm', 'Correo que recibe los avisos de pedidos y mensajes', s.admin_email, 'email')}<p class="mini" style="margin:0">A este correo llegan los pedidos cobrados y los mensajes de los clientes. No lo ve el cliente.</p></div>
+ <div class="box" style="display:grid;gap:12px;align-content:start"><h2>Avisos internos</h2><label>Correos que reciben los avisos<textarea class="in" id="adm" rows="3" style="height:auto;padding:10px 12px" placeholder="uno por línea o separados por comas">${esc(admList(s.admin_email).join('\n'))}</textarea></label><p class="mini" style="margin:0">A estos correos llegan los pedidos cobrados y los mensajes de los clientes. Puedes poner varios, uno por línea. No los ve el cliente.</p><p class="err" id="aderr"></p></div>
  <div style="grid-column:1/-1;display:flex;justify-content:end"><button class="btn red" type="submit">Guardar datos</button></div></form>`
 },
 tienda() {
@@ -537,7 +538,7 @@ const TIPS = {
   khor: 'Horario de atención. Si lo dejas vacío no aparece.',
   kweb: 'Página web de la tienda. Si la dejas vacía se muestra la dirección de esta app.',
   kintro: 'Texto de presentación que aparece en la pantalla de contacto del cliente.',
-  adm: 'Correo en el que La Corraina recibe los avisos de pedidos nuevos y de mensajes de clientes.',
+  adm: 'Correos en los que La Corraina recibe los avisos de pedidos cobrados y de mensajes de clientes. Escribe uno por línea (o sepáralos con comas): el aviso llega a todos. Si lo dejas vacío, llegan al correo de la tienda.',
   un: 'Nombre y apellidos del usuario.', ue: 'Correo con el que entra en la app. Le llegará el enlace para crear su contraseña.',
   ur: 'Cliente: compra en la tienda. Administrador: gestiona artículos, pedidos, envíos y ajustes.',
   ut: 'Teléfono de contacto para el reparto.', ua: 'Dirección de envío habitual; se rellena sola al comprar.',
@@ -941,7 +942,10 @@ document.addEventListener('submit', async e => {
       return
     }
     if (id === 'fdat') {
-      const patch = { admin_email: val('#adm'), contact: { tel: val('#ktel'), mail: val('#kmail'), wa: val('#kwa'), dir: val('#kdir'), hor: val('#khor'), web: val('#kweb'), intro: val('#kintro'), ...Object.fromEntries(SOC.map(([k]) => [k, val('#k' + k)])) } };
+      const ads = admList($('#adm').value), bad = ads.filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+      if (bad.length) { $('#aderr').textContent = 'Revisa ' + (bad.length > 1 ? 'estos correos' : 'este correo') + ': ' + bad.join(', '); $('#adm').focus(); return }
+      $('#aderr').textContent = '';
+      const patch = { admin_email: ads.join(', '), contact: { tel: val('#ktel'), mail: val('#kmail'), wa: val('#kwa'), dir: val('#kdir'), hor: val('#khor'), web: val('#kweb'), intro: val('#kintro'), ...Object.fromEntries(SOC.map(([k]) => [k, val('#k' + k)])) } };
       must(await sb.from('settings').update(patch).eq('id', 1)); Object.assign(S.set, patch); render(); toast('Datos de contacto guardados'); return
     }
     if (id === 'fnu') {

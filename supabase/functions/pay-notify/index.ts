@@ -1,5 +1,5 @@
 // Aviso de Redsys (servidor a servidor): comprueba la firma y marca el pedido como cobrado
-import { admin, eur, sendMail, settings, smtpUser } from "../_shared/util.ts";
+import { admin, eur, notifyAdmins, sendMail, settings } from "../_shared/util.ts";
 import { fromB64, sign, urlSafe } from "../_shared/redsys.ts";
 
 Deno.serve(async (req) => {
@@ -24,8 +24,7 @@ Deno.serve(async (req) => {
         await sendMail(o.email, `Pedido LC-${oid} confirmado`,
           `Hola ${o.name}:\n\nHemos recibido tu pago de ${eur(o.total)} (${o.pay_method}).\n\n${lines}\nEnvío: ${Number(o.ship_cost) ? eur(o.ship_cost) : "gratis"}\n\nTe avisaremos cuando salga hacia ${o.city}, con la fecha prevista de entrega.\n\nLa Corraina`);
         const s = await settings();
-        const to = s.admin_email || smtpUser();
-        if (to) await sendMail(to, `Nuevo pedido cobrado LC-${oid}`, `${o.name} (${o.email}) · ${eur(o.total)} · ${o.pay_method}\n${o.address}, ${o.cp} ${o.city}\n\n${lines}`);
+        await notifyAdmins(s, `Nuevo pedido cobrado LC-${oid}`, `${o.name} (${o.email}) · ${eur(o.total)} · ${o.pay_method}\n${o.address}, ${o.cp} ${o.city}\n\n${lines}`);
       }
     }
     return new Response("ok");

@@ -1,5 +1,5 @@
 // Mensajes cliente <-> La Corraina, con copia por correo a ambas partes
-import { admin, caller, fail, handler, json, sendMail, settings, smtpUser } from "../_shared/util.ts";
+import { admin, caller, fail, handler, json, notifyAdmins, sendMail, settings } from "../_shared/util.ts";
 
 Deno.serve(handler(async (req) => {
   const b = await req.json();
@@ -8,7 +8,6 @@ Deno.serve(handler(async (req) => {
   const me = await caller(req);
   const sb = admin();
   const s = await settings();
-  const adminMail = s.admin_email || smtpUser() || "";
 
   if (b.action === "reply") {
     if (!me || me.role !== "admin") return fail("Solo un administrador puede responder", 403);
@@ -17,7 +16,7 @@ Deno.serve(handler(async (req) => {
     if (!first) return fail("Conversación no encontrada");
     await sb.from("messages").insert({ thread, name: first.name, sender: "admin", body, user_id: me.id });
     await sendMail(thread, "Respuesta de La Corraina", `Hola ${first.name}:\n\n${body}\n\nPuedes contestar desde el apartado Mensajes de la app.`);
-    if (adminMail) await sendMail(adminMail, `Copia de tu respuesta a ${first.name}`, body);
+    await notifyAdmins(s, `Copia de tu respuesta a ${first.name}`, body);
     return json({ ok: true });
   }
 
@@ -33,6 +32,6 @@ Deno.serve(handler(async (req) => {
   const { error } = await sb.from("messages").insert({ thread, name, sender: "cliente", body, user_id: me?.id ?? null, guest_token: token });
   if (error) return fail(error.message);
   await sendMail(thread, "Copia de tu mensaje a La Corraina", `Hola ${name}:\n\nHemos recibido tu mensaje y te responderemos pronto.\n\n«${body}»`);
-  if (adminMail) await sendMail(adminMail, `Nuevo mensaje de ${name}`, `${name} (${thread}) escribe:\n\n${body}`);
+  await notifyAdmins(s, `Nuevo mensaje de ${name}`, `${name} (${thread}) escribe:\n\n${body}`);
   return json({ ok: true, guest_token: token });
 }));
