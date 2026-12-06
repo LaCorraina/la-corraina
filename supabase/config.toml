@@ -28,3 +28,6 @@ verify_jwt = false
 
 [functions.orders-ship]
 verify_jwt = false
+
+[functions.invite]
+verify_jwt = false

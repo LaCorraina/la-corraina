@@ -130,6 +130,56 @@ const navHTML = () => NAV[role()].map(([k, l, i]) => {
 }).join('');
 const userHTML = () => `<span class="ub"><b>${S.me ? esc(S.me.name || S.me.email) : 'Invitado'}</b><small>${S.me ? (isAdmin() ? 'Administrador' : 'Cliente') : 'Sin registrar'}</small></span><button class="chip" data-logout>${S.me ? 'Salir' : 'Entrar'}</button>`;
 
+const SOC = [['ig', 'Instagram'], ['fb', 'Facebook'], ['tt', 'TikTok'], ['xx', 'X (Twitter)'], ['yt', 'YouTube']];
+const SOCPH = { ig: 'instagram.com/lacorraina', fb: 'facebook.com/lacorraina', tt: 'tiktok.com/@lacorraina', xx: 'x.com/lacorraina', yt: 'youtube.com/@lacorraina' };
+const SOCD = { ig: /instagram\.com/i, fb: /facebook\.com|fb\.com/i, tt: /tiktok\.com/i, xx: /(^|\/\/|\.)(x|twitter)\.com/i, yt: /youtube\.com|youtu\.be/i };
+const SOCB = { ig: 'https://instagram.com/', fb: 'https://facebook.com/', tt: 'https://tiktok.com/@', xx: 'https://x.com/', yt: 'https://youtube.com/@' };
+const SOCI = {
+  ig: '<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.3" fill="currentColor"/>',
+  fb: '<path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z" fill="currentColor"/>',
+  tt: '<path d="M14 3.5v11a3.5 3.5 0 1 1-3.5-3.5M14 3.5c.4 2.6 2.3 4.6 5 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  xx: '<path d="M4 4h4.5l11.5 16h-4.5zM19.5 4l-6.3 7.1M4.5 20l6.3-7.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+  yt: '<rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/>'
+};
+const fixURL = v => /^https?:\/\//i.test(v) ? v : 'https://' + v.replace(/^\/+/, '');
+const socURL = (k, v) => { v = v.trim(); return /^@/.test(v) || !/[./]/.test(v) ? SOCB[k] + v.replace(/^@/, '') : fixURL(v) };
+
+// QR: se dibuja en un lienzo para poder copiarlo o compartirlo como imagen
+const loadQR = () => window.qrcode ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar el generador de QR')); document.head.append(s) });
+async function drawQR(cv, url) {
+  if (!cv) return; await loadQR();
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  const n = q.getModuleCount(), cell = Math.floor(440 / n), m = 32, side = n * cell + m * 2, foot = 64;
+  cv.width = side; cv.height = side + foot; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#3d3d3a';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect(m + c * cell, m + r * cell, cell, cell);
+  x.fillStyle = '#9b2d20'; x.font = '600 30px Oswald, sans-serif'; x.textAlign = 'center'; x.fillText('LA CORRAINA', side / 2, side + 16);
+  x.fillStyle = '#3d3d3a'; x.font = '500 19px Barlow, sans-serif'; x.fillText('Embutidos alleranos · escanea para entrar', side / 2, side + 44);
+}
+const qrBlob = cv => new Promise(ok => cv.toBlob(ok, 'image/png'));
+async function qrCopy(cv) {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': qrBlob(cv) })]); toast('Código QR copiado: pégalo donde quieras') }
+  catch { const l = document.createElement('a'); l.href = cv.toDataURL('image/png'); l.download = 'la-corraina-qr.png'; l.click(); toast('Tu navegador no deja copiar imágenes: se ha descargado el QR') }
+}
+async function qrShare(cv) {
+  const text = 'Embutidos alleranos La Corraina, la receta original de Cal Xabú. Entra en la tienda:';
+  try {
+    const file = new File([await qrBlob(cv)], 'la-corraina-qr.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ title: 'La Corraina', text: text + ' ' + APP_URL, files: [file] });
+    else if (navigator.share) await navigator.share({ title: 'La Corraina', text, url: APP_URL });
+    else { await navigator.clipboard.writeText(APP_URL); toast('Enlace copiado: compártelo donde quieras') }
+  } catch (e) { if (e && e.name !== 'AbortError') toast('No se pudo compartir') }
+}
+const qrBtns = id => `<div class="qrb"><button type="button" class="btn ghost" data-qrcopy="${id}">Copiar QR</button><button type="button" class="btn ghost" data-qrshare="${id}">Compartir</button></div>`;
+const inviteDlg = () => {
+  dlg(`<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><h2>Invita a un amigo</h2><button class="chip" data-dclose aria-label="Cerrar">✕</button></div>
+<p class="mini" style="margin:0 0 12px">Enséñale este código, cópialo o compártelo. Lleva a la entrada de La Corraina, donde puede registrarse, comprar como invitado o descargar la app.</p>
+<div class="qrw"><canvas id="invqr" aria-label="Código QR de La Corraina"></canvas></div>${qrBtns('invqr')}
+<div class="lkr"><input class="in" readonly value="${esc(APP_URL)}" aria-label="Enlace de La Corraina"><button type="button" class="btn" data-lnkcopy>Copiar enlace</button></div>
+<form id="finv" style="display:grid;gap:10px;margin-top:16px;border-top:2px solid var(--line, #0002);padding-top:14px"><h3 style="margin:0;font:600 18px Oswald">Enviar por correo</h3>
+${S.me ? '' : '<label>Tu nombre<input class="in" id="ivn" required autocomplete="name" maxlength="60"></label>'}<label>Correo de tu amigo<input class="in" id="ive" type="email" required autocomplete="off"></label><p class="err" id="iverr"></p><button class="btn red" type="submit">Enviar invitación</button></form>`);
+  drawQR($('#invqr'), APP_URL).catch(e => toast(e.message));
+};
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const installHTML = () => standalone() ? '' : `<button class="btn ghost" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px" data-install><img src="icons/icon-192.png" alt="" width="28" height="28" style="border-radius:6px">Descargar la app</button><p class="mini" style="margin:-8px 0 0;text-align:center">Para móvil y ordenador, con el logo de La Corraina.</p>`;
 
@@ -143,7 +193,7 @@ ${t === 'in' ? `<form id="fin" class="lf"><label>Correo electrónico<input class
 <label class="ck"><input type="checkbox" required>Acepto la política de privacidad</label><p class="err" id="rerr"></p><button class="btn red" type="submit">Crear cuenta</button></form>`
   : `<form id="fset" class="lf"><h2>Crea tu contraseña</h2><p class="mini" style="margin:0">${S.me ? `Hola${S.me.name ? ', ' + esc(S.me.name.split(' ')[0]) : ''}. ` : ''}Elige una contraseña de al menos 8 caracteres para entrar en La Corraina.</p><label>Nueva contraseña<input class="in" id="np" type="password" minlength="8" required autocomplete="new-password"></label><label>Repítela<input class="in" id="np2" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="serr"></p><button class="btn red" type="submit">Guardar y entrar</button></form>`}
 ${t !== 'set' ? `<div class="or"><span>o</span></div><button class="btn ghost" style="width:100%" data-guest>Entrar sin registrarme</button><p class="mini" style="margin:8px 0 0;text-align:center">Podrás comprar igual: te pediremos los datos de envío al hacer el pedido.</p>` : ''}</div>
-${t !== 'set' ? installHTML() : ''}
+${t !== 'set' ? installHTML() + `<div class="lqr"><canvas id="lgqr" aria-label="Código QR para abrir La Corraina"></canvas><div><b>Comparte La Corraina</b><p class="mini" style="margin:4px 0 10px">Escanea este código con otro móvil o compártelo: abre esta misma pantalla para entrar o descargar la app.</p>${qrBtns('lgqr')}</div></div>` : ''}
 <p class="who" style="text-align:center">La receta original de <b>Cal Xabú</b></p><button class="lnk" style="justify-self:center" data-credits>Créditos de las fotos</button></div>`
 };
 
@@ -291,8 +341,8 @@ pagos() {
 datos() {
   const s = S.set, ct = s.contact || {};
   const F = (id, l, v, ty, ph) => `<label>${l}<input class="in" id="${id}" ${ty ? `type="${ty}"` : ''} value="${esc(v || '')}" placeholder="${ph || ''}"></label>`;
-  return `<div class="head"><div><h1>Datos de contacto</h1><p>Es lo que ve el cliente en su apartado Contacto. Los campos vacíos aparecen como «Por definir».</p></div></div>
- <form id="fdat" class="two"><div class="box" style="display:grid;gap:12px"><h2>Para el cliente</h2>${F('ktel', 'Teléfono', ct.tel, 'tel', '985 000 000')}${F('kmail', 'Correo de contacto', ct.mail, 'email')}${F('kwa', 'WhatsApp', ct.wa, 'tel')}${F('kdir', 'Dirección', ct.dir, '', 'Calle, nº, Moreda de Aller')}${F('khor', 'Horario', ct.hor, '', 'Lunes a viernes, 9:00–14:00')}${F('kweb', 'Web o redes sociales', ct.web)}<label>Texto de presentación<textarea class="in" id="kintro" rows="3" style="height:auto;padding:10px 12px" placeholder="Estamos en Aller (Asturias)…">${esc(ct.intro || '')}</textarea></label></div>
+  return `<div class="head"><div><h1>Datos de contacto</h1><p>Es lo que ve el cliente en su apartado Contacto. Los campos vacíos aparecen como «Por definir»; el horario y las redes vacías no se muestran.</p></div></div>
+ <form id="fdat" class="two"><div class="box" style="display:grid;gap:12px"><h2>Para el cliente</h2>${F('ktel', 'Teléfono', ct.tel, 'tel', '985 000 000')}${F('kmail', 'Correo de contacto', ct.mail, 'email')}${F('kwa', 'WhatsApp', ct.wa, 'tel')}${F('kdir', 'Dirección', ct.dir, '', 'Calle, nº, Moreda de Aller')}${F('khor', 'Horario', ct.hor, '', 'Lunes a viernes, 9:00–14:00')}${F('kweb', 'Web', ct.web, 'url', APP_URL)}</div><div class="box" style="display:grid;gap:12px;align-content:start"><h2>Redes sociales</h2><p class="mini" style="margin:0">Pega el enlace de cada perfil (o el @usuario). El cliente las verá como iconos. Deja vacías las que no uséis.</p>${SOC.map(([k, l]) => F('k' + k, l, ct[k], '', SOCPH[k])).join('')}</div><div class="box" style="display:grid;gap:12px"><h2>Presentación</h2><label>Texto de presentación<textarea class="in" id="kintro" rows="3" style="height:auto;padding:10px 12px" placeholder="Estamos en Aller (Asturias)…">${esc(ct.intro || '')}</textarea></label></div>
  <div class="box" style="display:grid;gap:12px;align-content:start"><h2>Avisos internos</h2>${F('adm', 'Correo que recibe los avisos de pedidos y mensajes', s.admin_email, 'email')}<p class="mini" style="margin:0">A este correo llegan los pedidos cobrados y los mensajes de los clientes. No lo ve el cliente.</p></div>
  <div style="grid-column:1/-1;display:flex;justify-content:end"><button class="btn red" type="submit">Guardar datos</button></div></form>`
 },
@@ -330,10 +380,18 @@ mensajes() {
  <form id="fmsg" style="display:grid;gap:10px">${msgKey() ? '' : `<div class="f2"><label>Nombre<input class="in" id="gn" required autocomplete="name"></label><label>Correo electrónico<input class="in" id="ge" type="email" required autocomplete="email"></label></div>`}<label>Tu mensaje<textarea class="in" id="mt" required rows="3" style="height:auto;padding:10px 12px"></textarea></label><button class="btn red" type="submit">Enviar</button></form></div>`
 },
 contacto() {
-  const ct = S.set.contact || {};
-  const rows = [['Teléfono', ct.tel], ['Correo electrónico', ct.mail], ['WhatsApp', ct.wa], ['Dirección', ct.dir], ['Horario', ct.hor]].concat(ct.web ? [['Web', ct.web]] : []);
+  const ct = { ...(S.set.contact || {}) };
+  SOC.forEach(([k]) => { if (ct.web && !ct[k] && SOCD[k].test(ct.web)) { ct[k] = ct.web; ct.web = '' } });
+  const no = '<span style="color:var(--soft)">Por definir</span>', web = ct.web || APP_URL, soc = SOC.filter(([k]) => ct[k]);
+  const rows = [['Teléfono', ct.tel ? `<a href="tel:${esc(ct.tel.replace(/[^\d+]/g, ''))}">${esc(ct.tel)}</a>` : no],
+    ['Correo electrónico', ct.mail ? `<a href="mailto:${esc(ct.mail)}">${esc(ct.mail)}</a>` : no],
+    ['WhatsApp', `<button class="lnk" data-go="mensajes" style="min-height:0;padding:0;font-weight:600;text-align:left">${ct.wa ? esc(ct.wa) + ' · ' : ''}Abrir chat</button>`],
+    ['Dirección', ct.dir ? esc(ct.dir) : no]]
+    .concat(ct.hor ? [['Horario', esc(ct.hor)]] : [])
+    .concat([['Web', `<a href="${esc(fixURL(web))}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`]])
+    .concat(soc.length ? [['Redes sociales', `<span class="soc">${soc.map(([k, l]) => `<a href="${esc(socURL(k, ct[k]))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}"><svg viewBox="0 0 24 24" width="22" height="22">${SOCI[k]}</svg></a>`).join('')}</span>`]] : []);
   return `<div class="head"><div><h1>Contacto</h1><p>${esc(ct.intro || 'Estamos en Aller (Asturias). Escríbenos para pedidos especiales, lotes de empresa o cualquier duda.')}</p></div></div>
- <div class="two"><div class="box"><h2>Datos de contacto</h2><dl style="display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 18px;margin:0">${rows.map(([l, v]) => `<dt class="mini">${l}</dt><dd style="margin:0;${v ? '' : 'color:var(--soft)'}">${v ? esc(v) : 'Por definir'}</dd>`).join('')}</dl></div>
+ <div class="two"><div class="box"><h2>Datos de contacto</h2><dl class="cdl">${rows.map(([l, v]) => `<dt class="mini">${l}</dt><dd>${v}</dd>`).join('')}</dl></div>
  <form id="fcon" class="box" style="display:grid;gap:12px"><h2>Escríbenos</h2><label>Nombre<input class="in" id="kn" required autocomplete="name" value="${esc(S.me ? S.me.name : S.gmsg ? S.gmsg.name : '')}"></label><label>Correo electrónico<input class="in" id="ke" type="email" required autocomplete="email" value="${esc(msgKey())}" ${msgKey() ? 'readonly' : ''}></label><label>Mensaje<textarea class="in" id="km" required rows="5" style="height:auto;padding:10px 12px"></textarea></label><button class="btn red" type="submit">Enviar mensaje</button><p class="mini" style="margin:0">Recibirás una copia en tu correo y la respuesta en Mensajes.</p></form></div>`
 },
 bandeja() {
@@ -350,7 +408,7 @@ const cartHTML = () => {
   const its = Object.entries(S.cart).filter(([id, q]) => q > 0 && prod(id));
   const s = its.reduce((a, [id, q]) => a + pvp(prod(id)) * q, 0), env = shipFor(s), me = S.me || {};
   const v = k => esc(me[k] || '');
-  return `<div class="box" style="display:grid;gap:12px">${its.map(([id, q]) => { const p = prod(id); return `<div class="li"><div class="art">${pic(p)}</div><div><b>${esc(p.name)}</b><div class="mini">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b> <s>${eur(p.price)}</s>` : eur(p.price)} / ud.${p.description ? ' · ' + esc(p.description) : ''}</div><div class="qty" style="margin-top:6px"><button data-cq="${id}" data-d="-1" aria-label="Quitar uno">−</button><input class="qin" type="number" min="0" max="${p.stock}" value="${q}" data-ci="${id}" aria-label="Unidades de ${esc(p.name)}"><button data-cq="${id}" data-d="1" aria-label="Añadir uno" ${q >= p.stock ? 'disabled' : ''}>+</button><button class="rmv" data-crm="${id}">Quitar</button></div></div><span class="lt2">${eur(pvp(p) * q)}</span></div>` }).join('')}
+  return `<div class="box" style="display:grid;gap:12px">${its.map(([id, q]) => { const p = prod(id); return `<div class="li"><div class="art">${pic(p)}</div><div><b>${esc(p.name)}</b><div class="mini">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b> <s>${eur(p.price)}</s>` : eur(p.price)} / ud.${p.description ? ' · ' + esc(p.description) : ''}</div><div class="qty" style="margin-top:6px"><button data-cq="${id}" data-d="-1" aria-label="Quitar uno">−</button><input class="qin" type="number" min="0" max="${p.stock}" value="${q}" data-ci="${id}" aria-label="Unidades de ${esc(p.name)}"><button data-cq="${id}" data-d="1" aria-label="Añadir uno" ${q >= p.stock ? 'disabled' : ''}>+</button><button class="rmv" data-crm="${id}" aria-label="Quitar ${esc(p.name)} de la cesta" title="Quitar de la cesta"><svg width="18" height="18"><use href="#i-del"/></svg></button></div></div><span class="lt2">${eur(pvp(p) * q)}</span></div>` }).join('')}
  <div class="tot"><div><span>Subtotal</span><span>${eur(s)}</span></div><div><span>Envío</span><span>${env ? eur(env) : 'Gratis'}</span></div>${env && +S.set.ship_free > 0 ? `<div class="mini">Te faltan ${eur(S.set.ship_free - s)} para el envío gratis.</div>` : ''}<div class="g"><span>Total</span><span>${eur(s + env)}</span></div></div></div>
  <form id="chk" class="box" style="display:grid;gap:12px">
  <h2>Tus datos</h2>${S.me ? '' : '<p class="mini" style="margin:0">Compras sin registrarte: te enviaremos la confirmación y el seguimiento a tu correo.</p>'}
@@ -374,11 +432,11 @@ const cartHTML = () => {
 // ---------- render ----------
 const render = () => {
   const out = !S.me && !S.guest || S.setpw; document.body.classList.toggle('out', out);
-  if (out) { $('#login').innerHTML = loginHTML(); return }
+  if (out) { $('#login').innerHTML = loginHTML(); drawQR($('#lgqr'), APP_URL).catch(() => { const w = $('.lqr'); if (w) w.remove() }); return }
   if (!NAV[role()].some(n => n[0] === S.view)) S.view = NAV[role()][0][0];
   $('#nav1').innerHTML = navHTML(); $('#nav2').innerHTML = navHTML(); $('#nav2').style.setProperty('--n', NAV[role()].length);
   $('#role1').innerHTML = userHTML(); $('#role2').innerHTML = userHTML();
-  $('#cartTop').style.display = role() === 'cliente' ? '' : 'none';
+  $('#cartTop').style.display = role() === 'cliente' ? '' : 'none'; $('#invTop').style.display = $('#invSide').style.display = role() === 'cliente' ? '' : 'none';
   $('#view').innerHTML = V[S.view](); $('#cartN').textContent = cartQ();
   if (S.view === 'mensajes') markClientRead();
   if (S.view === 'panel') drawMap(); else if (MAP) { MAP.remove(); MAP = null }
@@ -555,6 +613,10 @@ document.addEventListener('click', async e => {
   }
   if ('credits' in d) { dlg(`<h2>Créditos de las fotos</h2><p class="mini">Fotos provisionales de Wikimedia Commons, usadas según su licencia. No muestran productos de La Corraina.</p><div class="scroll" style="max-height:55vh;overflow:auto"><table><tbody>${CREDITS.map(c => `<tr><td class="mini">${esc(c[0])}</td><td class="mini">${esc(c[1])}</td><td class="mini">${esc(c[2])}</td></tr>`).join('')}</tbody></table></div><div style="display:flex;justify-content:end;margin-top:12px"><button class="btn" data-dclose>Cerrar</button></div>`); return }
   if ('dclose' in d) { $('#dlg').close(); return }
+  if ('invite' in d) { inviteDlg(); return }
+  if (d.qrcopy) { qrCopy($('#' + d.qrcopy)); return }
+  if (d.qrshare) { qrShare($('#' + d.qrshare)); return }
+  if ('lnkcopy' in d) { try { await navigator.clipboard.writeText(APP_URL); toast('Enlace copiado') } catch { t.previousElementSibling.select() } return }
   if ('close' in d) { $('#drawer').classList.remove('open'); return }
   // admin
   if ('newu' in d) { userForm(null); return }
@@ -647,8 +709,20 @@ document.addEventListener('submit', async e => {
       const patch = { card_on: !!S.set.card_on, bizum_on: !!S.set.bizum_on, card_text: val('#ctxt'), bizum_text: val('#btxt'), ship_cost: nc >= 0 ? r2(nc) : 0, ship_free: nf > 0 ? r2(nf) : 0, ship_zone: val('#shz') || 'península'};
       must(await sb.from('settings').update(patch).eq('id', 1)); Object.assign(S.set, patch); render(); toast('Configuración guardada'); return
     }
+    if (id === 'finv') {
+      const em = val('#ive').toLowerCase(), nm = S.me ? (S.me.name || S.me.email) : val('#ivn');
+      try { await fn('invite', { email: em, name: nm }); $('#dlg').close(); toast('Invitación enviada a ' + em); }
+      catch (er) {
+        if (/sin configurar|no se pudo enviar/i.test(er.message)) {
+          const body = `Hola:\n\n${nm} te invita a conocer La Corraina, embutidos alleranos con la receta original de Cal Xabú.\n\nEntra aquí para registrarte, comprar o descargar la app:\n${APP_URL}\n`;
+          location.href = 'mailto:' + encodeURIComponent(em) + '?subject=' + encodeURIComponent(nm + ' te invita a La Corraina') + '&body=' + encodeURIComponent(body);
+          $('#iverr').textContent = 'Te hemos abierto tu programa de correo con la invitación lista para enviar.';
+        } else $('#iverr').textContent = er.message;
+      }
+      return
+    }
     if (id === 'fdat') {
-      const patch = { admin_email: val('#adm'), contact: { tel: val('#ktel'), mail: val('#kmail'), wa: val('#kwa'), dir: val('#kdir'), hor: val('#khor'), web: val('#kweb'), intro: val('#kintro') } };
+      const patch = { admin_email: val('#adm'), contact: { tel: val('#ktel'), mail: val('#kmail'), wa: val('#kwa'), dir: val('#kdir'), hor: val('#khor'), web: val('#kweb'), intro: val('#kintro'), ...Object.fromEntries(SOC.map(([k]) => [k, val('#k' + k)])) } };
       must(await sb.from('settings').update(patch).eq('id', 1)); Object.assign(S.set, patch); render(); toast('Datos de contacto guardados'); return
     }
     if (id === 'fnu') {

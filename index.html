@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="La Corraina">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Poppins:wght@500;600&family=Barlow:wght@400;500;600&family=Caveat:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=mxbyytot">
+<link rel="stylesheet" href="styles.css?v=mxca4bhw">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -44,17 +44,19 @@
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h3l2 11h11l2-8H7M9 20a1 1 0 1 0 0-.1M18 20a1 1 0 1 0 0-.1" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-</defs></svg>
+<symbol id="i-del" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-inv" viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol></defs></svg>
 <div class="app">
 <aside>
 <a href="#" data-home aria-label="Ir al inicio y actualizar" title="Inicio" class="homel"><svg class="stamp" viewBox="0 0 300 240" role="img" aria-label="Embutidos La Corraina, alleranos"><use href="#logo"/></svg></a>
 <div class="role" id="role1"></div>
+<button class="btn ghost invs" id="invSide" data-invite><svg><use href="#i-inv"/></svg>Invitar a un amigo</button>
 <nav class="side" id="nav1"></nav>
 </aside>
 <div>
 <header class="top">
 <a href="#" data-home aria-label="Ir al inicio y actualizar" title="Inicio" class="homel"><svg class="stamp" viewBox="0 0 300 240" role="img" aria-label="La Corraina"><use href="#logo"/></svg></a>
 <div class="role" id="role2"></div>
+<button class="cart inv" id="invTop" data-invite aria-label="Invitar a un amigo" title="Invitar a un amigo"><svg><use href="#i-inv"/></svg></button>
 <button class="cart" id="cartTop" aria-label="Abrir cesta"><svg width="24" height="24"><use href="#i-cart"/></svg><b id="cartN">0</b></button>
 </header>
 <main id="view"></main>
@@ -67,7 +69,7 @@
 <div class="toast" id="toast" role="status"></div>
 <div class="added" id="added" role="status"><span id="addedT"></span><button class="btn" data-shop>Seguir comprando</button><button class="btn red" data-go="cesta">Ver cesta</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=mxbyytot"></script>
-<script src="app.js?v=mxbyytot"></script>
+<script src="config.js?v=mxca4bhw"></script>
+<script src="app.js?v=mxca4bhw"></script>
 </body>
 </html>
