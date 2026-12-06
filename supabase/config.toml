@@ -26,7 +26,7 @@ verify_jwt = false
 [functions.admin-users]
 verify_jwt = false
 
-[functions.orders-ship]
+[functions.order-action]
 verify_jwt = false
 
 [functions.invite]

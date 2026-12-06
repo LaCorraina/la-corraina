@@ -12,12 +12,14 @@ const r2 = v => Math.round(v * 100) / 100;
 const num = v => parseFloat(String(v).replace(',', '.'));
 const fx = v => v || v === 0 ? Number(v).toFixed(2).replace('.', ',') : '';
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const LOW = 10;
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const CAR = ['SEUR', 'Correos Express', 'MRW'];
-const STL = { pendiente_pago: 'Pendiente de pago', pendiente_envio: 'Pendiente de envío', enviado: 'Enviado', entregado: 'Entregado', incidencia: 'Incidencia', cancelado: 'Cancelado' };
-const STC = { pendiente_pago: 'nuevo', pendiente_envio: 'preparando', enviado: 'enviado', entregado: 'entregado', incidencia: 'incidencia', cancelado: 'incidencia' };
-const SALE = ['pendiente_envio', 'enviado', 'entregado'];
+const CAR = ['SEUR', 'Correos Express', 'Correos', 'MRW', 'GLS'];
+const STL = { pendiente_pago: 'Pendiente de pago', pendiente_preparacion: 'Pendiente de preparación', preparado: 'Preparado', enviado: 'Enviado', incidencia: 'Enviado con incidencia', entregado: 'Entregado', cancelado: 'Cancelado' };
+const STC = { pendiente_pago: 'nuevo', pendiente_preparacion: 'preparando', preparado: 'preparado', enviado: 'enviado', incidencia: 'incidencia', entregado: 'entregado', cancelado: 'cancelado' };
+const SALE = ['pendiente_preparacion', 'preparado', 'enviado', 'incidencia', 'entregado'];
+const ACT = { admin: 'Administrador', automatico: 'Automático', cliente: 'Cliente' };
+const OA = { preparar: 'Pedido preparado', enviar: 'Pasar a enviado', incidencia: 'Incidencia', entregar: 'Entregado', cancelar: 'Cancelar pedido' };
+const FROM = { preparar: ['pendiente_preparacion'], enviar: ['preparado', 'pendiente_preparacion'], incidencia: ['enviado', 'incidencia'], entregar: ['enviado', 'incidencia', 'preparado'], cancelar: ['pendiente_pago', 'pendiente_preparacion', 'preparado', 'enviado', 'incidencia'] };
 const ls = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } } };
 
 if (!CFG.url || !CFG.key || !window.supabase) {
@@ -37,7 +39,7 @@ const S = {
   me: null, guest: false, view: '', ltab: 'in', setpw: false,
   cats: [], prods: [], set: {}, orders: [], users: [], msgs: [], mail: [],
   cart: ls.get('lc-cart', {}), gtok: ls.get('lc-gtok', []), gmsg: ls.get('lc-gmsg', null),
-  cat: '', q: '', aq: '', uq: '', uf: 'todos', cq: '', oq: '', oc: '', ot: 'pend', og: false, dy: new Date().getFullYear(), dm: '', gs: 'v', mk: '',
+  cat: '', q: '', aq: '', uq: '', uf: 'todos', cq: '', oq: '', oc: '', ot: 'pend', og: false, et: 'prep', events: [], ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', dy: new Date().getFullYear(), dm: '', gs: 'v', mk: '',
 };
 const saveCart = () => ls.set('lc-cart', S.cart);
 const QTY = {}; const qv = id => QTY[id] || 1;
@@ -55,8 +57,13 @@ const pic = p => p.images && p.images.length ? `<img class="ph" src="${esc(p.ima
 const catPic = c => c.image_url ? `<img class="ph" src="${esc(c.image_url)}" alt="" loading="lazy">` : LOGO;
 const isAdmin = () => S.me && S.me.role === 'admin';
 const role = () => isAdmin() ? 'admin' : 'cliente';
-const isPend = o => o.status === 'pendiente_envio';
-const paid = o => SALE.includes(o.status) || o.status === 'incidencia';
+const isPend = o => o.status === 'pendiente_preparacion';
+const paid = o => SALE.includes(o.status);
+const dOn = o => o.deliver_on || (o.eta ? o.eta + 'T12:00' : null);
+const trkHTML = o => o.tracking_url ? `<a href="${esc(o.tracking_url)}" target="_blank" rel="noopener">${esc(o.tracking || 'Seguir el envío')}</a>` : esc(o.tracking || '');
+const nextActs = o => ({ pendiente_preparacion: ['preparar'], preparado: ['enviar'], enviado: ['incidencia', 'entregar'], incidencia: ['incidencia', 'entregar'] }[o.status] || []);
+const oaBtn = (k, o, cls) => `<button class="btn ${cls || 'ghost'}" data-oa="${k}" data-oid="${o.id}">${k === 'incidencia' && o.status === 'incidencia' ? 'Nueva incidencia' : OA[k]}</button>`;
+const waNum = s => { const d = String(s || '').replace(/\D/g, '').replace(/^00/, ''); return d.length === 9 ? '34' + d : d };
 const items = o => o.order_items || [];
 const itemsTxt = o => items(o).map(i => i.qty + '× ' + i.name).join(', ');
 const units = o => items(o).reduce((a, i) => a + i.qty, 0);
@@ -81,15 +88,16 @@ async function loadCatalog() {
     sb.from('products').select('*').order('id'),
     sb.from('settings').select('*').eq('id', 1).single()]);
   S.cats = must(c); S.prods = must(p); S.set = must(s);
-  for (const id in S.cart) { const x = prod(id); if (!x || x.deleted || !x.visible || x.stock <= 0) delete S.cart[id]; else if (S.cart[id] > x.stock) S.cart[id] = x.stock }
+  for (const id in S.cart) { const x = prod(id); if (!x || x.deleted || !x.visible) delete S.cart[id] }
   saveCart();
 }
 async function loadAdmin() {
-  const [o, m, ml] = await Promise.all([
+  const [o, m, ml, ev] = await Promise.all([
     sb.from('orders').select('*,order_items(*)').order('id', { ascending: false }),
     sb.from('messages').select('*').order('id'),
-    sb.from('mail_log').select('*').order('id', { ascending: false }).limit(12)]);
-  S.orders = must(o); S.msgs = must(m); S.mail = must(ml);
+    sb.from('mail_log').select('*').order('id', { ascending: false }).limit(12),
+    sb.from('order_events').select('*').order('at', { ascending: false }).order('id', { ascending: false }).limit(5000)]);
+  S.orders = must(o); S.msgs = must(m); S.mail = must(ml); S.events = ev.error ? [] : ev.data;
   try { S.users = await fn('admin-users', { action: 'list' }) } catch (e) { S.users = []; toast(tr(e)) }
 }
 async function loadClient() {
@@ -121,11 +129,11 @@ async function loadProfile(user) {
 
 // ---------- plantillas ----------
 const NAV = {
-  admin: [['panel', 'Resumen de ventas', 'i-dash'], ['articulos', 'Artículos', 'i-stk'], ['categorias', 'Categorías', 'i-shop'], ['pedidos', 'Pedidos', 'i-ord'], ['envios', 'Envíos', 'i-env'], ['clientes', 'Clientes', 'i-cli'], ['usuarios', 'Usuarios', 'i-usr'], ['bandeja', 'Mensajes', 'i-msg'], ['pagos', 'Pagos y envío', 'i-pay'], ['datos', 'Datos de contacto', 'i-home']],
+  admin: [['panel', 'Resumen de ventas', 'i-dash'], ['articulos', 'Artículos', 'i-stk'], ['categorias', 'Categorías', 'i-shop'], ['pedidos', 'Pedidos', 'i-ord'], ['envios', 'Envíos', 'i-env'], ['historial', 'Historial', 'i-hist'], ['clientes', 'Clientes', 'i-cli'], ['usuarios', 'Usuarios', 'i-usr'], ['bandeja', 'Mensajes', 'i-msg'], ['pagos', 'Pagos y envío', 'i-pay'], ['datos', 'Datos de contacto', 'i-home']],
   cliente: [['tienda', 'Tienda', 'i-shop'], ['cesta', 'Cesta', 'i-cart'], ['mis', 'Mis pedidos', 'i-ord'], ['mensajes', 'Mensajes', 'i-msg'], ['contacto', 'Contacto', 'i-cli']]
 };
 const navHTML = () => NAV[role()].map(([k, l, i]) => {
-  const b = k === 'pedidos' ? S.orders.filter(isPend).length : k === 'cesta' ? cartQ() : k === 'bandeja' ? S.msgs.filter(m => m.sender === 'cliente' && !m.read).length : k === 'mensajes' ? S.msgs.filter(m => m.sender === 'admin' && !m.read).length : k === 'articulos' ? live().filter(p => p.visible && p.stock < LOW).length : 0;
+  const b = k === 'pedidos' ? S.orders.filter(isPend).length : k === 'cesta' ? cartQ() : k === 'bandeja' ? S.msgs.filter(m => m.sender === 'cliente' && !m.read).length : k === 'mensajes' ? S.msgs.filter(m => m.sender === 'admin' && !m.read).length : k === 'envios' ? S.orders.filter(o => o.status === 'preparado').length : 0;
   return `<button class="nv" data-go="${k}" ${S.view === k ? 'aria-current="page"' : ''}><svg><use href="#${i}"/></svg>${l}${b ? `<span class="bd">${b}</span>` : ''}</button>`
 }).join('');
 const userHTML = () => `<span class="ub"><b>${S.me ? esc(S.me.name || S.me.email) : 'Invitado'}</b><small>${S.me ? (isAdmin() ? 'Administrador' : 'Cliente') : 'Sin registrar'}</small></span><button class="chip" data-logout>${S.me ? 'Salir' : 'Entrar'}</button>`;
@@ -199,9 +207,9 @@ ${t !== 'set' ? installHTML() + `<div class="lqr"><button type="button" class="q
 
 const priceHTML = p => onOf(p) ? `<span class="pw"><span class="pr off">${eur(pvp(p))}</span><s class="old">${eur(p.price)}</s></span>` : `<span class="pr">${eur(p.price)}</span>`;
 const cardHTML = (p, pre) => {
-  const inC = !pre && S.cart[p.id] || 0, left = p.stock - inC, dis = pre ? 'disabled' : '';
-  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art">${pic(p)}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag ${p.stock < LOW ? 'low' : ''}">${p.stock <= 0 ? 'Agotado' : p.stock < LOW ? `Quedan ${p.stock}` : esc(catName(p.category_id) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small><div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
- ${p.stock <= 0 && !pre ? '<div class="buy"><span class="mini">Sin existencias por ahora</span></div>' : `<div class="buy"><span class="qty"><button type="button" ${dis} data-qd="${p.id}" data-d="-1" aria-label="Una unidad menos">−</button><input class="qin" ${dis} type="number" min="1" max="${Math.max(1, left)}" value="${pre ? 1 : Math.min(qv(p.id), Math.max(1, left))}" data-qi="${p.id}" aria-label="Unidades de ${esc(p.name)}"><button type="button" ${dis} data-qd="${p.id}" data-d="1" aria-label="Una unidad más">+</button></span><button type="button" class="btn red" ${pre || left <= 0 ? 'disabled' : ''} data-add="${p.id}">${left <= 0 && !pre ? 'Sin más stock' : 'Añadir'}</button></div>`}</div></article>`
+  const inC = !pre && S.cart[p.id] || 0, dis = pre ? 'disabled' : '';
+  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art">${pic(p)}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(p.category_id) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small><div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
+ ${`<div class="buy"><span class="qty"><button type="button" ${dis} data-qd="${p.id}" data-d="-1" aria-label="Una unidad menos">−</button><input class="qin" ${dis} type="number" min="1" max="99" value="${pre ? 1 : qv(p.id)}" data-qi="${p.id}" aria-label="Unidades de ${esc(p.name)}"><button type="button" ${dis} data-qd="${p.id}" data-d="1" aria-label="Una unidad más">+</button></span><button type="button" class="btn red" ${pre ? 'disabled' : ''} data-add="${p.id}">Añadir</button></div>`}</div></article>`
 };
 const stHTML = o => `<span class="st s-${STC[o.status]}">${STL[o.status]}</span>`;
 
@@ -251,53 +259,71 @@ panel() {
   const per = agg(y, m), rows = Object.values(per.it).map(r => ({ ...r, c: catName((prod(r.pid) || {}).category_id), pc: per.v ? r.v / per.v * 100 : 0 }));
   const k = S.gs; rows.sort((a, b) => k === 'n' ? a.n.localeCompare(b.n) : k === 'u' ? b.u - a.u : b.v - a.v); const tv = Math.max(...rows.map(r => r.v), 1);
   const th = (key, l, r) => `<th${r ? ' style="text-align:right"' : ''}><button data-gs="${key}" ${k === key ? 'aria-sort="descending"' : ''}>${l}${k === key ? ' ▾' : ''}</button></th>`;
-  return `<div class="head"><div><h1>Resumen de ventas</h1><p>Hola, ${esc((S.me.name || '').split(' ')[0])}. ${pend.length} pedido${pend.length === 1 ? '' : 's'} pendiente${pend.length === 1 ? '' : 's'} de envío.</p></div><div class="tools">${[cy - 1, cy].map(v => `<button class="chip" data-dy="${v}" aria-pressed="${y === v}">${v}</button>`).join('')}</div></div>
- <div class="kpis"><div class="kpi"><b>${eur(yr.v)}</b><span>Ventas ${y}${y === cy ? ' hasta hoy' : ''}</span>${dlt(yr.v, py.v)}</div><div class="kpi"><b>${eur(mc.v)}</b><span>Ventas de ${MES[sm]} ${y}</span>${dlt(mc.v, mp.v)}</div><div class="kpi"><b>${yr.n.toLocaleString('es-ES')}</b><span>Pedidos cobrados en ${y} · ticket medio ${eur(yr.n ? yr.v / yr.n : 0)}</span><em>&nbsp;</em></div><div class="kpi"><b>${pend.length}</b><span>Pendientes de envío · ${eur(pend.reduce((a, o) => a + +o.total, 0))}</span><em>&nbsp;</em></div></div>
+  return `<div class="head"><div><h1>Resumen de ventas</h1><p>Hola, ${esc((S.me.name || '').split(' ')[0])}. ${pend.length} pedido${pend.length === 1 ? '' : 's'} pendiente${pend.length === 1 ? '' : 's'} de preparar.</p></div><div class="tools">${[cy - 1, cy].map(v => `<button class="chip" data-dy="${v}" aria-pressed="${y === v}">${v}</button>`).join('')}</div></div>
+ <div class="kpis"><div class="kpi"><b>${eur(yr.v)}</b><span>Ventas ${y}${y === cy ? ' hasta hoy' : ''}</span>${dlt(yr.v, py.v)}</div><div class="kpi"><b>${eur(mc.v)}</b><span>Ventas de ${MES[sm]} ${y}</span>${dlt(mc.v, mp.v)}</div><div class="kpi"><b>${yr.n.toLocaleString('es-ES')}</b><span>Pedidos cobrados en ${y} · ticket medio ${eur(yr.n ? yr.v / yr.n : 0)}</span><em>&nbsp;</em></div><div class="kpi"><b>${pend.length}</b><span>Pendientes de preparar · ${eur(pend.reduce((a, o) => a + +o.total, 0))}</span><em>&nbsp;</em></div></div>
  <div class="dash"><div class="box"><h2>Ventas por mes · ${y}</h2><div class="mo">${months.map(x => `<button data-dm="${x.i}" aria-pressed="${m !== '' && +m === x.i}" aria-label="${MES[x.i]}: ${eur(x.c.v)}"><span class="pv" style="height:${x.p.v / mx * 88}%"></span><span class="cv" style="height:${x.c.v / mx * 88}%">${x.c.v ? `<span class="vl" style="bottom:calc(100% + 3px)">${x.c.v >= 1000 ? (x.c.v / 1000).toFixed(1).replace('.', ',') + 'k' : Math.round(x.c.v)}</span>` : ''}</span></button>`).join('')}</div><div class="ml">${MES.map(s => `<span>${s}</span>`).join('')}</div>
  <div class="lg2"><span><i></i>${y}</span><span><i class="p"></i>${y - 1}</span><span>Pulsa un mes para ver sus artículos abajo.</span></div></div>
- <div class="box"><h2>Pendientes de envío</h2>${pend.length ? `<div class="todo">${pend.slice(0, 8).map(o => `<button data-ord="${o.id}"><b style="font-size:16px;min-width:4.6em">LC-${o.id}</b><span>${esc(o.name)}<span class="mini" style="display:block">${fd(o.paid_at || o.created_at)} · ${esc(o.city)}</span></span><span class="num" style="flex:none;font-size:16px">${eur(o.total)}</span></button>`).join('')}</div><div style="margin-top:12px"><button class="btn ghost" data-go="pedidos">Tramitar en Pedidos</button></div>` : '<div class="empty">Nada pendiente de envío.</div>'}</div></div>
+ <div class="box"><h2>Pendientes de preparar</h2>${pend.length ? `<div class="todo">${pend.slice(0, 8).map(o => `<button data-ord="${o.id}"><b style="font-size:16px;min-width:4.6em">LC-${o.id}</b><span>${esc(o.name)}<span class="mini" style="display:block">${fd(o.paid_at || o.created_at)} · ${esc(o.city)}</span></span><span class="num" style="flex:none;font-size:16px">${eur(o.total)}</span></button>`).join('')}</div><div style="margin-top:12px"><button class="btn ghost" data-go="pedidos">Tramitar en Pedidos</button></div>` : '<div class="empty">Nada pendiente de preparar.</div>'}</div></div>
  <div class="box" style="margin-top:18px"><div class="pyh"><h2>Zonas de envío · ${m === '' ? 'año ' + y : MES[+m] + ' ' + y}</h2><span class="mini">Tamaño del círculo: nº de pedidos</span></div><div class="mapw"><div id="map" role="img" aria-label="Mapa de pedidos enviados por provincia"></div><div class="scroll"><table><thead><tr><th>Provincia</th><th style="text-align:right">Pedidos</th><th style="text-align:right">Ventas</th></tr></thead><tbody>${zones(y, m).map(z => `<tr><td><b>${esc(z.n)}</b><div class="mini">${Object.entries(z.cities).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => esc(c) + ' (' + n + ')').join(', ')}</div></td><td class="n">${z.c}</td><td class="n">${eur(z.v)}</td></tr>`).join('') || '<tr><td colspan="3">Sin envíos en este periodo.</td></tr>'}</tbody></table></div></div></div>
  <div class="box" style="margin-top:18px"><div class="pyh"><h2>Ventas por artículo · ${m === '' ? 'año ' + y : MES[+m] + ' ' + y}</h2><div class="tools">${m !== '' ? '<button class="chip" data-dm="">Ver todo el año</button>' : ''}<span class="mini">${eur(per.v)} · ${per.n.toLocaleString('es-ES')} pedidos</span></div></div>
  <div class="scroll"><table><thead><tr>${th('n', 'Artículo')}<th>Categoría</th>${th('u', 'Unidades', 1)}${th('v', 'Ventas', 1)}<th style="text-align:right">% del total</th><th style="min-width:120px">Volumen</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r.n)}</b></td><td>${esc(r.c)}</td><td class="n">${r.u.toLocaleString('es-ES')}</td><td class="n">${eur(r.v)}</td><td class="n">${r.pc.toFixed(1).replace('.', ',')} %</td><td><div class="bar"><i style="width:${r.v / tv * 100}%"></i></div></td></tr>`).join('') || '<tr><td colspan="6">Sin ventas en este periodo.</td></tr>'}</tbody></table></div></div>
- <p class="note">Cuentan como ventas los pedidos cobrados (sin gastos de envío). Los pedidos con incidencia o cancelados no suman.</p>`
+ <p class="note">Cuentan como ventas los pedidos cobrados (sin gastos de envío). Los pedidos sin pagar o cancelados no suman.</p>`
 },
 pedidos() {
-  const base = S.orders.filter(paid);
-  const tabs = { pend: base.filter(isPend), env: base.filter(o => !isPend(o)), todos: base };
-  const q = S.oq.trim().toLowerCase();
-  let list = tabs[S.ot].filter(o => (!S.oc || o.name === S.oc) && (!q || (`lc-${o.id} ${o.name} ${o.city} ${o.email} ${o.phone}`).toLowerCase().includes(q))).sort((a, b) => S.ot === 'pend' ? a.id - b.id : b.id - a.id);
+  const tabs = pedTabs(), list0 = tabs[S.ot] || tabs.pend;
+  let list = list0.filter(pedMatch).sort((a, b) => ['pend', 'prep'].includes(S.ot) ? a.id - b.id : b.id - a.id);
   if (S.og) list.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
   [...SEL].forEach(id => { if (!list.some(o => o.id === id)) SEL.delete(id) });
   const selPend = list.filter(o => SEL.has(o.id) && isPend(o));
-  const clients = [...new Set(base.map(o => o.name))].sort((a, b) => a.localeCompare(b));
-  const unpaid = S.orders.filter(o => o.status === 'pendiente_pago').length;
+  const clients = [...new Set(S.orders.map(o => o.name))].sort((a, b) => a.localeCompare(b));
   const allSel = list.length && list.every(o => SEL.has(o.id));
-  const row = o => `<tr><td><input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"></td><td><b>LC-${o.id}</b><div class="mini">${fd(o.paid_at || o.created_at)}</div></td><td><b>${esc(o.name)}</b><div class="mini">${esc(o.email)}<br>${esc(o.phone)}</div></td><td class="mini">${esc(o.address)}<br>${esc(o.cp)} ${esc(o.city)}</td><td class="it">${esc(itemsTxt(o))}${o.notes ? `<div class="mini">«${esc(o.notes)}»</div>` : ''}</td><td class="n"><b>${eur(o.total)}</b><div class="mini">${esc(o.pay_method)}</div></td><td>${stHTML(o)}${o.tracking ? `<div class="mini">${esc(o.carrier)} · ${esc(o.tracking)}${o.eta ? '<br>Entrega prevista: ' + fd(o.eta + 'T12:00') : ''}</div>` : ''}</td><td><span class="acts">${isPend(o) ? `<button class="btn red" data-ship="${o.id}">Marcar enviado</button>` : ''}<button class="btn ghost" data-ord="${o.id}">Ver</button></span></td></tr>`;
+  const row = o => `<tr><td><input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"></td><td><b>LC-${o.id}</b><div class="mini">${fd(o.paid_at || o.created_at)}</div></td><td><b>${esc(o.name)}</b><div class="mini">${esc(o.email)}<br>${esc(o.phone)}</div></td><td class="mini">${esc(o.address)}<br>${esc(o.cp)} ${esc(o.city)}</td><td class="it">${esc(itemsTxt(o))}${o.notes ? `<div class="mini">«${esc(o.notes)}»</div>` : ''}</td><td class="n"><b>${eur(o.total)}</b><div class="mini">${esc(o.pay_method)}</div></td><td>${stHTML(o)}${o.carrier ? `<div class="mini">${esc(o.carrier)}${o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : ''}${dOn(o) && ['enviado', 'incidencia'].includes(o.status) ? '<br>Entrega prevista: ' + fd(dOn(o)) : ''}</div>` : ''}</td><td><span class="acts">${nextActs(o).slice(0, 1).map(k => oaBtn(k, o, 'red')).join('')}<button class="btn ghost" data-ord="${o.id}">Ver</button></span></td></tr>`;
   let body = ''; if (S.og) { let cur = null; list.forEach(o => { if (o.name !== cur) { cur = o.name; const g = list.filter(x => x.name === cur); body += `<tr class="grp"><td></td><td colspan="4">${esc(cur)} · ${g.length} pedido${g.length > 1 ? 's' : ''}</td><td class="n">${eur(g.reduce((a, x) => a + +x.total, 0))}</td><td colspan="2"></td></tr>` } body += row(o) }) } else body = list.map(row).join('');
-  return `<div class="head"><div><h1>Pedidos</h1><p>Pedidos cobrados correctamente. ${tabs.pend.length ? `${tabs.pend.length} pendiente${tabs.pend.length > 1 ? 's' : ''} de envío por ${eur(tabs.pend.reduce((a, o) => a + +o.total, 0))}.` : 'Todo enviado.'}</p></div><div class="tools"><button class="btn" data-xls>Exportar a Excel${SEL.size ? ` (${SEL.size})` : ''}</button></div></div>
- <div class="otb">${[['pend', 'Pendientes de envío'], ['env', 'Enviados'], ['todos', 'Todos']].map(([k, l]) => `<button class="chip" data-ot="${k}" aria-pressed="${S.ot === k}">${l} · ${tabs[k].length}</button>`).join('')}
+  const TB = [['pend', 'Pendientes de preparación'], ['prep', 'Preparados'], ['todos', 'Todos los cobrados'], ['sinpago', 'Sin pagar'], ['canc', 'Cancelados']];
+  return `<div class="head"><div><h1>Pedidos ${ib('Un pedido aparece aquí cuando el cliente lo ha pagado y el pago se ha confirmado: entra como «Pendiente de preparación». Cuando lo tengas preparado y embalado pulsa «Pedido preparado»: pasa a Envíos y, si lo marcas, el cliente recibe un correo.')}</h1><p>${tabs.pend.length ? `${tabs.pend.length} pendiente${tabs.pend.length > 1 ? 's' : ''} de preparar por ${eur(tabs.pend.reduce((a, o) => a + +o.total, 0))}.` : 'Nada pendiente de preparar.'}</p></div><div class="tools"><button class="btn" data-xls>Exportar a Excel${SEL.size ? ` (${SEL.size})` : ''}</button></div></div>
+ <div class="otb">${TB.map(([k, l]) => `<button class="chip" data-ot="${k}" aria-pressed="${S.ot === k}">${l} · ${tabs[k].length}</button>`).join('')}
  <select id="oc" aria-label="Filtrar por cliente"><option value="">Todos los clientes</option>${clients.map(c => `<option ${S.oc === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
  <input class="srch" id="oq" type="search" placeholder="Nº, cliente, ciudad, teléfono" value="${esc(S.oq)}" aria-label="Buscar pedido">
  <label class="ck"><input type="checkbox" id="og" ${S.og ? 'checked' : ''}>Agrupar por cliente</label></div>
- ${SEL.size ? `<div class="bulk"><span>${SEL.size} seleccionado${SEL.size > 1 ? 's' : ''}</span><span class="acts">${selPend.length ? `<button class="btn red" data-shipsel>Pasar a enviado (${selPend.length})</button>` : ''}<button class="btn" data-xls>Exportar selección</button><button class="btn" data-selnone>Quitar selección</button></span></div>` : ''}
+ ${SEL.size ? `<div class="bulk"><span>${SEL.size} seleccionado${SEL.size > 1 ? 's' : ''}</span><span class="acts">${selPend.length ? `<button class="btn red" data-oasel="preparar">Marcar preparados (${selPend.length})</button>` : ''}<button class="btn" data-xls>Exportar selección</button><button class="btn" data-selnone>Quitar selección</button></span></div>` : ''}
  <div class="scroll"><table><thead><tr><th><input type="checkbox" class="ck2" data-selall ${allSel ? 'checked' : ''} aria-label="Seleccionar todos"></th><th>Pedido</th><th>Cliente</th><th>Envío a</th><th>Artículos</th><th style="text-align:right">Importe</th><th>Estado</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="8">No hay pedidos con este filtro.</td></tr>'}</tbody></table></div>
- <p class="note">${unpaid ? `${unpaid} pedido${unpaid > 1 ? 's' : ''} con el pago sin completar no aparece${unpaid > 1 ? 'n' : ''} aquí hasta que se cobre. ` : ''}La exportación incluye los pedidos de la lista actual (o solo los seleccionados) y una hoja con el resumen por cliente.</p>`
+ <p class="note">«Sin pagar» son pedidos en los que el cliente no terminó el pago: no hay que prepararlos. La exportación incluye los pedidos de la lista actual (o solo los seleccionados) y una hoja con el resumen por cliente.</p>`
 },
 envios() {
-  const prep = S.orders.filter(isPend);
-  const sh = S.orders.filter(o => ['enviado', 'incidencia', 'entregado'].includes(o.status)).sort((a, b) => (a.status === 'entregado') - (b.status === 'entregado') || b.id - a.id).slice(0, 40);
-  const steps = ['Enviado', 'Entregado'];
-  return `<div class="head"><div><h1>Envíos</h1><p>${S.orders.filter(o => o.status === 'enviado').length} en camino · ${prep.length} listos para enviar.</p></div></div>
- ${prep.length ? `<div class="box" style="margin-bottom:22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span>${prep.length} pedido${prep.length > 1 ? 's' : ''} cobrado${prep.length > 1 ? 's' : ''} esperan envío.</span><button class="btn red" data-go="pedidos">Tramitar en Pedidos</button></div>` : ''}
- <h2 style="margin-bottom:10px">Seguimiento</h2>${sh.length ? `<div class="two">${sh.map(o => { const st = o.status === 'entregado' ? 1 : 0; return `<div class="ship"><div class="tp"><div><span style="font:600 20px Oswald">LC-${o.id}</span> ${stHTML(o)}</div><span class="mini">${esc(o.carrier)} · ${esc(o.tracking)}</span></div><div>${esc(o.name)}, ${esc(o.city)}${o.eta && o.status !== 'entregado' ? `<span class="mini"> · entrega prevista ${fd(o.eta + 'T12:00')}</span>` : ''}</div><div class="trk" style="grid-template-columns:repeat(2,minmax(0,1fr))"><span class="fill" style="width:${st * 50}%;left:25%"></span>${steps.map((s, i) => `<div class="${i <= st ? 'on' : ''}"><i></i>${s}</div>`).join('')}</div>${o.status === 'incidencia' ? '<p class="mini" style="margin:0;color:var(--red)">Incidencia en la entrega.</p>' : ''}${o.status !== 'entregado' ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-deliv="${o.id}">Marcar entregado</button>${o.status === 'incidencia' ? `<button class="btn ghost" data-retry="${o.id}">Volver a reparto</button>` : `<button class="btn ghost" data-inc="${o.id}">Marcar incidencia</button>`}</div>` : ''}</div>` }).join('')}</div>` : '<div class="empty">Todavía no hay pedidos enviados.</div>'}`
+  const tabs = { prep: S.orders.filter(o => o.status === 'preparado').sort((a, b) => a.id - b.id),
+    cam: S.orders.filter(o => ['enviado', 'incidencia'].includes(o.status)).sort((a, b) => new Date(dOn(a) || 0) - new Date(dOn(b) || 0)),
+    ent: S.orders.filter(o => o.status === 'entregado').sort((a, b) => new Date(b.delivered_at || 0) - new Date(a.delivered_at || 0)).slice(0, 60) };
+  const list = tabs[S.et] || tabs.prep, sel = list.filter(o => SEL.has(o.id));
+  const step = o => ({ preparado: 0, enviado: 1, incidencia: 1, entregado: 2 }[o.status] ?? 0);
+  const card = o => `<div class="ship${o.status === 'incidencia' ? ' inc' : ''}"><div class="tp"><div>${S.et === 'prep' ? `<input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"> ` : ''}<span style="font:600 20px Oswald">LC-${o.id}</span> ${stHTML(o)}</div><span class="mini">${o.carrier ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') : eur(o.total)}</span></div>
+ <div>${esc(o.name)} · ${esc(o.address)}, ${esc(o.cp)} ${esc(o.city)}<div class="mini">${esc(itemsTxt(o))}</div></div>
+ <div class="trk trk3"><span class="fill" style="width:${step(o) * 33.33}%"></span>${['Preparado', 'Enviado', 'Entregado'].map((s, i) => `<div class="${i <= step(o) ? 'on' : ''}"><i></i>${s}</div>`).join('')}</div>
+ ${o.status === 'incidencia' ? `<p class="mini" style="margin:0;color:var(--red)"><b>Incidencia:</b> ${esc(o.incident)}</p>` : ''}
+ ${['enviado', 'incidencia'].includes(o.status) && dOn(o) ? `<p class="mini" style="margin:0">Se marcará como entregado el <b>${fLong(dOn(o))}</b>.</p>` : o.status === 'entregado' ? `<p class="mini" style="margin:0">Entregado el ${fd(o.delivered_at)}.</p>` : `<p class="mini" style="margin:0">Preparado el ${fd(o.prepared_at || o.paid_at)}.</p>`}
+ <div style="display:flex;gap:8px;flex-wrap:wrap">${nextActs(o).map((k, i) => oaBtn(k, o, i || o.status !== 'preparado' ? 'ghost' : 'red')).join('')}<button class="btn ghost" data-oedit="${o.id}">Editar</button><button class="btn ghost" data-ord="${o.id}">Ver</button></div></div>`;
+  return `<div class="head"><div><h1>Envíos ${ib('Preparados: pedidos embalados esperando al transportista; pulsa «Pasar a enviado», elige el transportista y pega el enlace de seguimiento. En camino: si el transportista avisa de un retraso, pulsa «Incidencia», escribe lo ocurrido y la nueva fecha. Si no hay incidencias, el pedido se marca solo como entregado 48 horas después del envío (o en la fecha que pongas).')}</h1><p>${tabs.prep.length} preparado${tabs.prep.length === 1 ? '' : 's'} · ${tabs.cam.length} en camino${tabs.cam.filter(o => o.status === 'incidencia').length ? ` (${tabs.cam.filter(o => o.status === 'incidencia').length} con incidencia)` : ''}.</p></div></div>
+ <div class="otb">${[['prep', 'Preparados'], ['cam', 'En camino'], ['ent', 'Entregados']].map(([k, l]) => `<button class="chip" data-et="${k}" aria-pressed="${S.et === k}">${l} · ${tabs[k].length}</button>`).join('')}</div>
+ ${sel.length ? `<div class="bulk"><span>${sel.length} seleccionado${sel.length > 1 ? 's' : ''}</span><span class="acts"><button class="btn red" data-oasel="enviar">Pasar a enviado (${sel.length})</button><button class="btn" data-selnone>Quitar selección</button></span></div>` : ''}
+ ${list.length ? `<div class="two">${list.map(card).join('')}</div>` : `<div class="empty">${S.et === 'prep' ? 'No hay pedidos preparados. Se preparan desde Pedidos.' : S.et === 'cam' ? 'No hay pedidos en camino.' : 'Todavía no hay pedidos entregados.'}</div>`}`
+},
+historial() {
+  const all = histList(), list = all.slice(0, 400), om = new Map(S.orders.map(o => [o.id, o]));
+  const sts = Object.keys(STL), f = S.ho || S.hc || S.hq || S.hs || S.ha || S.hd1 || S.hd2;
+  return `<div class="head"><div><h1>Historial ${ib('Cada cambio de un pedido queda anotado aquí: quién lo hizo (administrador, el cliente o el sistema de forma automática), de qué estado a cuál pasó, el detalle y si se envió correo al cliente. Filtra por pedido, cliente, estado, tipo o fechas y exporta el resultado a Excel.')}</h1><p>${all.length.toLocaleString('es-ES')} movimiento${all.length === 1 ? '' : 's'}${f ? ' con estos filtros' : ''}.</p></div><div class="tools"><button class="btn" data-hxls>Exportar a Excel</button></div></div>
+ <div class="hf box"><label>Nº pedido<input class="in" id="ho" inputmode="numeric" placeholder="1050" value="${esc(S.ho)}"></label><label>Cliente<input class="in" id="hc" placeholder="Nombre o correo" value="${esc(S.hc)}"></label>
+ <label>Estado<select class="in" id="hs"><option value="">Todos</option>${sts.map(k => `<option value="${k}" ${S.hs === k ? 'selected' : ''}>${STL[k]}</option>`).join('')}</select></label>
+ <label>Hecho por<select class="in" id="ha"><option value="">Todos</option>${Object.entries(ACT).map(([k, l]) => `<option value="${k}" ${S.ha === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+ <label>Desde<input class="in" type="date" id="hd1" value="${S.hd1}"></label><label>Hasta<input class="in" type="date" id="hd2" value="${S.hd2}"></label>
+ <label class="hq">Buscar<input class="in srch" id="hq" type="search" placeholder="Texto del detalle, transportista, incidencia…" value="${esc(S.hq)}"></label>${f ? '<button class="btn ghost" data-hclr>Quitar filtros</button>' : ''}</div>
+ <div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Pedido</th><th>Cliente</th><th>Cambio</th><th>Detalle</th><th>Hecho por</th><th>Correo</th></tr></thead><tbody>${list.map(e => { const o = om.get(e.order_id) || {}; return `<tr><td class="mini" style="white-space:nowrap">${fdt(e.at)}</td><td><b>LC-${e.order_id}</b><div><button class="lnk" data-hist="${e.order_id}">Ver historial</button></div></td><td>${esc(o.name || '')}<div class="mini">${esc(o.city || '')}</div></td><td>${e.from_status ? `<span class="mini">${STL[e.from_status] || e.from_status} →</span><br>` : ''}${e.to_status ? `<span class="st s-${STC[e.to_status]}">${STL[e.to_status]}</span>` : ''}</td><td class="it">${esc(e.detail)}</td><td>${ACT[e.actor] || e.actor}<div class="mini">${esc(e.actor_name)}</div></td><td>${e.mailed ? '<span title="Correo enviado al cliente">✉ Sí</span>' : '<span class="mini">No</span>'}</td></tr>` }).join('') || '<tr><td colspan="7">No hay movimientos con estos filtros.</td></tr>'}</tbody></table></div>
+ ${all.length > list.length ? `<p class="note">Se muestran los ${list.length} más recientes; afina los filtros o exporta a Excel para verlos todos.</p>` : ''}`
 },
 articulos() {
   const q = S.aq.trim().toLowerCase();
   const all = live(), list = all.filter(p => !q || (p.name + ' ' + catName(p.category_id)).toLowerCase().includes(q));
-  const low = all.filter(p => p.visible && p.stock < LOW);
-  return `<div class="head"><div><h1>Artículos</h1><p>${all.length} artículos · ${all.filter(onOf).length} en oferta · ${all.filter(p => !p.visible).length} ocultos.${low.length ? ` Reponer: ${low.map(p => esc(p.name)).join(', ')}.` : ''}</p></div><div class="tools"><input class="srch" id="aq" type="search" placeholder="Buscar artículo" value="${esc(S.aq)}" aria-label="Buscar artículo"><button class="btn red" data-newp>Nuevo artículo</button></div></div>
- <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th style="text-align:right">Stock</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catName(p.category_id))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td class="n"><span class="qty"><button data-stk="${p.id}" data-d="-1" aria-label="Restar uno">−</button><b style="min-width:2ch;color:${p.stock < LOW ? 'var(--warn)' : 'inherit'}">${p.stock}</b><button data-stk="${p.id}" data-d="10" aria-label="Sumar diez">+10</button></span></td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="7">No hay artículos.</td></tr>'}</tbody></table></div>
- <p class="note">Ocultar retira el artículo de la tienda sin borrarlo. Eliminar lo quita del catálogo; los pedidos ya hechos conservan su nombre y precio. El stock baja solo cuando un pedido se cobra.</p>`
+  return `<div class="head"><div><h1>Artículos</h1><p>${all.length} artículos · ${all.filter(onOf).length} en oferta · ${all.filter(p => !p.visible).length} ocultos.</p></div><div class="tools"><input class="srch" id="aq" type="search" placeholder="Buscar artículo" value="${esc(S.aq)}" aria-label="Buscar artículo"><button class="btn red" data-newp>Nuevo artículo</button></div></div>
+ <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catName(p.category_id))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>
+ <p class="note">Ocultar retira el artículo de la tienda sin borrarlo. Eliminar lo quita del catálogo; los pedidos ya hechos conservan su nombre y precio.</p>`
 },
 categorias() {
   const n = id => live().filter(p => p.category_id === id).length;
@@ -306,7 +332,7 @@ categorias() {
  <p class="note">Solo se puede eliminar una categoría vacía: antes cambia de categoría sus artículos desde Artículos. Ocultarla la retira de la tienda sin tocar sus artículos.</p>`
 },
 clientes() {
-  const m = {}; S.orders.filter(paid).forEach(o => { const k = o.email; const c = m[k] || (m[k] = { n: o.name, e: o.email, t: o.phone, city: o.city, k: 0, v: 0, last: 0, reg: !!o.user_id }); c.k++; if (o.status !== 'incidencia') c.v += +o.total; c.last = Math.max(c.last, new Date(o.created_at).getTime()) });
+  const m = {}; S.orders.filter(paid).forEach(o => { const k = o.email; const c = m[k] || (m[k] = { n: o.name, e: o.email, t: o.phone, city: o.city, k: 0, v: 0, last: 0, reg: !!o.user_id }); c.k++; c.v += +o.total; c.last = Math.max(c.last, new Date(o.created_at).getTime()) });
   const q = S.cq.trim().toLowerCase();
   const list = Object.values(m).filter(c => !q || (c.n + ' ' + c.e + ' ' + c.city).toLowerCase().includes(q)).sort((a, b) => b.v - a.v);
   return `<div class="head"><div><h1>Clientes</h1><p>${Object.keys(m).length} clientes con compras · ${Object.values(m).filter(c => c.k > 1).length} han repetido.</p></div><div class="tools"><input class="srch" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}" aria-label="Buscar cliente"></div></div>
@@ -371,7 +397,7 @@ cesta() {
 mis() {
   const mine = [...S.orders].sort((a, b) => b.id - a.id);
   return `<div class="head"><div><h1>Mis pedidos</h1><p>${S.me ? `Hola, ${esc(S.me.name || S.me.email)}.` : 'Compras como invitado: aquí verás los pedidos hechos desde este dispositivo. Regístrate para tenerlos siempre.'}</p></div>${S.me ? '' : '<div class="tools"><button class="btn" data-toreg>Crear cuenta</button></div>'}</div>
- <div class="list">${mine.length ? mine.map(o => `<div class="ord"><div><span class="id">LC-${o.id}</span><small>${fd(o.created_at)}</small></div><div class="hide">${stHTML(o)}</div><div class="hide">${o.tracking ? esc(o.carrier) + ' · ' + esc(o.tracking) + (o.eta && o.status === 'enviado' ? '<small>Llega el ' + fd(o.eta + 'T12:00') + '</small>' : '') : o.status === 'pendiente_pago' ? '<small>El pago no se completó</small>' : 'Preparando tu pedido'}</div><div class="num hide">${eur(o.total)}</div><div class="hide">${o.status === 'pendiente_pago' ? `<button class="btn red" data-pay="${o.id}">Pagar</button>` : ''}</div><button class="btn ghost" data-ord="${o.id}">Ver</button></div>`).join('') : '<div class="empty">Aún no has hecho ningún pedido.</div>'}</div>`
+ <div class="list">${mine.length ? mine.map(o => `<div class="ord"><div><span class="id">LC-${o.id}</span><small>${fd(o.created_at)}</small></div><div class="hide">${stHTML(o)}</div><div class="hide">${['enviado', 'incidencia'].includes(o.status) ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') + (dOn(o) ? '<small>' + (o.status === 'incidencia' ? 'Retrasado: llega el ' : 'Llega el ') + fd(dOn(o)) + '</small>' : '') : o.status === 'entregado' ? 'Entregado' + (o.delivered_at ? '<small>' + fd(o.delivered_at) + '</small>' : '') : o.status === 'pendiente_pago' ? '<small>El pago no se completó</small>' : o.status === 'preparado' ? 'Preparado, sale pronto' : o.status === 'cancelado' ? 'Cancelado' : 'Preparando tu pedido'}</div><div class="num hide">${eur(o.total)}</div><div class="hide">${o.status === 'pendiente_pago' ? `<button class="btn red" data-pay="${o.id}">Pagar</button>` : ''}</div><button class="btn ghost" data-ord="${o.id}">Ver</button></div>`).join('') : '<div class="empty">Aún no has hecho ningún pedido.</div>'}</div>`
 },
 mensajes() {
   const th = S.msgs;
@@ -385,7 +411,7 @@ contacto() {
   const no = '<span style="color:var(--soft)">Por definir</span>', web = ct.web || APP_URL, soc = SOC.filter(([k]) => ct[k]);
   const rows = [['Teléfono', ct.tel ? `<a href="tel:${esc(ct.tel.replace(/[^\d+]/g, ''))}">${esc(ct.tel)}</a>` : no],
     ['Correo electrónico', ct.mail ? `<a href="mailto:${esc(ct.mail)}">${esc(ct.mail)}</a>` : no],
-    ['WhatsApp', `<button class="lnk" data-go="mensajes" style="min-height:0;padding:0;font-weight:600;text-align:left">${ct.wa ? esc(ct.wa) + ' · ' : ''}Abrir chat</button>`],
+    ['WhatsApp', ct.wa && waNum(ct.wa).length >= 9 ? `<a href="https://wa.me/${waNum(ct.wa)}" target="_blank" rel="noopener">${esc(ct.wa)}</a>` : ct.wa ? esc(ct.wa) : no],
     ['Dirección', ct.dir ? esc(ct.dir) : no]]
     .concat(ct.hor ? [['Horario', esc(ct.hor)]] : [])
     .concat([['Web', `<a href="${esc(fixURL(web))}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`]])
@@ -408,7 +434,7 @@ const cartHTML = () => {
   const its = Object.entries(S.cart).filter(([id, q]) => q > 0 && prod(id));
   const s = its.reduce((a, [id, q]) => a + pvp(prod(id)) * q, 0), env = shipFor(s), me = S.me || {};
   const v = k => esc(me[k] || '');
-  return `<div class="box" style="display:grid;gap:12px">${its.map(([id, q]) => { const p = prod(id); return `<div class="li"><div class="art">${pic(p)}</div><div><b>${esc(p.name)}</b><div class="mini">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b> <s>${eur(p.price)}</s>` : eur(p.price)} / ud.${p.description ? ' · ' + esc(p.description) : ''}</div><div class="qty" style="margin-top:6px"><button data-cq="${id}" data-d="-1" aria-label="Quitar uno">−</button><input class="qin" type="number" min="0" max="${p.stock}" value="${q}" data-ci="${id}" aria-label="Unidades de ${esc(p.name)}"><button data-cq="${id}" data-d="1" aria-label="Añadir uno" ${q >= p.stock ? 'disabled' : ''}>+</button><button class="rmv" data-crm="${id}" aria-label="Quitar ${esc(p.name)} de la cesta" title="Quitar de la cesta"><svg width="18" height="18"><use href="#i-del"/></svg></button></div></div><span class="lt2">${eur(pvp(p) * q)}</span></div>` }).join('')}
+  return `<div class="box" style="display:grid;gap:12px">${its.map(([id, q]) => { const p = prod(id); return `<div class="li"><div class="art">${pic(p)}</div><div><b>${esc(p.name)}</b><div class="mini">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b> <s>${eur(p.price)}</s>` : eur(p.price)} / ud.${p.description ? ' · ' + esc(p.description) : ''}</div><div class="qty" style="margin-top:6px"><button data-cq="${id}" data-d="-1" aria-label="Quitar uno">−</button><input class="qin" type="number" min="0" max="99" value="${q}" data-ci="${id}" aria-label="Unidades de ${esc(p.name)}"><button data-cq="${id}" data-d="1" aria-label="Añadir uno" ${q >= 99 ? 'disabled' : ''}>+</button><button class="rmv" data-crm="${id}" aria-label="Quitar ${esc(p.name)} de la cesta" title="Quitar de la cesta"><svg width="18" height="18"><use href="#i-del"/></svg></button></div></div><span class="lt2">${eur(pvp(p) * q)}</span></div>` }).join('')}
  <div class="tot"><div><span>Subtotal</span><span>${eur(s)}</span></div><div><span>Envío</span><span>${env ? eur(env) : 'Gratis'}</span></div>${env && +S.set.ship_free > 0 ? `<div class="mini">Te faltan ${eur(S.set.ship_free - s)} para el envío gratis.</div>` : ''}<div class="g"><span>Total</span><span>${eur(s + env)}</span></div></div></div>
  <form id="chk" class="box" style="display:grid;gap:12px">
  <h2>Tus datos</h2>${S.me ? '' : '<p class="mini" style="margin:0">Compras sin registrarte: te enviaremos la confirmación y el seguimiento a tu correo.</p>'}
@@ -440,6 +466,7 @@ const render = () => {
   $('#view').innerHTML = V[S.view](); $('#cartN').textContent = cartQ();
   if (S.view === 'mensajes') markClientRead();
   if (S.view === 'panel') drawMap(); else if (MAP) { MAP.remove(); MAP = null }
+  addTips($('#view'));
   if (DEFER) { const f = DEFER; DEFER = null; f() }
 };
 function markClientRead() {
@@ -450,30 +477,127 @@ function markClientRead() {
 }
 const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 2800) };
 const go = v => { S.view = v; if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); render(); window.scrollTo(0, 0) };
-const dlg = html => { const g = $('#dlg'); g.innerHTML = html; if (!g.open) g.showModal(); return g };
+const dlg = html => { const g = $('#dlg'); g.innerHTML = html; addTips(g); if (!g.open) g.showModal(); return g };
 const info = (t, p) => dlg(`<h2>${t}</h2><p>${p}</p><div style="display:flex;justify-content:end"><button class="btn" data-dclose>Entendido</button></div>`);
 const confirmDlg = (t, p, btn, attr) => dlg(`<h2>${t}</h2><p>${p}</p><div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button class="btn ghost" data-dclose>Cancelar</button><button class="btn red" ${attr}>${btn}</button></div>`);
 async function act(fnc, ok) { try { await fnc(); if (ok) toast(ok); return true } catch (e) { toast(tr(e)); return false } }
 const reload = async () => { await loadAll(); render() };
 
+// ---------- botones de información ----------
+const ib = t => `<button type="button" class="ib" data-tip="${esc(t)}" aria-label="Más información" title="Más información">i</button>`;
+const TIPS = {
+  pn: 'Nombre del artículo tal como lo verá el cliente en la tienda.',
+  pc: 'Sección de la tienda en la que aparece. Las categorías se crean y ordenan en «Categorías».',
+  pp: 'Precio de venta al público por unidad, con IVA incluido.',
+  pw: 'Formato o peso que se muestra bajo el nombre, por ejemplo «Ristra 500 g».',
+  pof: 'Marca esta casilla para poner el artículo en oferta: se mostrará el precio rebajado y el original tachado.',
+  ppct: 'Porcentaje de descuento sobre el PVP. Si lo cambias, el precio en oferta se calcula solo.',
+  ppo: 'Precio final rebajado. Si lo escribes, el porcentaje de descuento se calcula solo.',
+  pa: 'Si lo desmarcas, el artículo deja de verse en la tienda pero no se borra.',
+  cn: 'Nombre de la categoría tal como aparece en la tienda.',
+  cd: 'Frase corta que acompaña a la categoría en la portada de la tienda.',
+  shc: 'Lo que paga el cliente por el envío de cada pedido, con IVA incluido. Pon 0 si el envío es siempre gratis.',
+  shf: 'A partir de este importe de compra el envío es gratis. Déjalo vacío o en 0 para no ofrecer envío gratis.',
+  shz: 'Zona a la que haces envíos; se muestra al cliente junto al coste de envío.',
+  ctxt: 'Texto que lee el cliente al elegir pago con tarjeta.',
+  btxt: 'Texto que lee el cliente al elegir pago con Bizum.',
+  ktel: 'Teléfono de la tienda. En el móvil del cliente, al pulsarlo se abre la llamada.',
+  kmail: 'Correo de contacto que ve el cliente. Al pulsarlo se abre su programa de correo.',
+  kwa: 'Número de WhatsApp de la tienda. Al pulsarlo, el cliente abre una conversación de WhatsApp con este número. Si no es de España, empieza por el prefijo del país.',
+  kdir: 'Dirección del obrador o tienda que verá el cliente.',
+  khor: 'Horario de atención. Si lo dejas vacío no aparece.',
+  kweb: 'Página web de la tienda. Si la dejas vacía se muestra la dirección de esta app.',
+  kintro: 'Texto de presentación que aparece en la pantalla de contacto del cliente.',
+  adm: 'Correo en el que La Corraina recibe los avisos de pedidos nuevos y de mensajes de clientes.',
+  un: 'Nombre y apellidos del usuario.', ue: 'Correo con el que entra en la app. Le llegará el enlace para crear su contraseña.',
+  ur: 'Cliente: compra en la tienda. Administrador: gestiona artículos, pedidos, envíos y ajustes.',
+  ut: 'Teléfono de contacto para el reparto.', ua: 'Dirección de envío habitual; se rellena sola al comprar.',
+  acar: 'Empresa de transporte que recoge y entrega el pedido.',
+  atrk: 'Pega el enlace de seguimiento que te da el transportista; el cliente lo recibirá por correo. Si solo tienes el número, escríbelo y el enlace se forma solo para SEUR, Correos, Correos Express, MRW y GLS.',
+  adate: 'Día en que el pedido se marcará solo como entregado si no anotas nada más. Por defecto, 48 horas después del envío.',
+  atext: 'Explicación que recibirá el cliente por correo. En una incidencia, escribe lo que te ha comunicado el transportista.',
+  amail: 'Si está marcada, el cliente recibe un correo con este cambio. Desmárcala para registrar el cambio sin avisarle.',
+  est: 'Estado del pedido. Cambiarlo a mano no envía correo salvo que marques la casilla de abajo.',
+  ecar: 'Empresa de transporte del envío.',
+  etrk: 'Enlace de seguimiento del transportista (o el número).',
+  edate: 'Fecha en la que el pedido pasará solo a «Entregado».',
+  einc: 'Texto de la incidencia del transporte, si la hay.',
+  enot: 'Indicaciones del cliente para el reparto o notas internas del pedido.',
+  emsg: 'Texto opcional que se añade al correo para el cliente y queda en el historial.',
+  ho: 'Escribe el número del pedido (sin «LC-») para ver solo sus movimientos.',
+  hc: 'Filtra por nombre o correo del cliente.',
+  hs: 'Muestra solo los movimientos en los que el pedido pasó a este estado.',
+  ha: 'Administrador: cambios hechos a mano. Automático: el pago confirmado y la entrega automática. Cliente: la creación del pedido.',
+  hd1: 'Primer día del periodo a consultar.', hd2: 'Último día del periodo a consultar.',
+  hq: 'Busca en el detalle: transportista, nº de seguimiento, texto de la incidencia, etc.',
+  fnif: 'Rellénalo solo si necesitas factura a nombre de una empresa o autónomo.',
+  fno: 'Cualquier indicación útil para el repartidor: portal, horario, a quién dejarlo…',
+};
+function addTips(root) {
+  if (!root) return;
+  for (const id in TIPS) {
+    const el = root.querySelector('#' + id); if (!el) continue;
+    const lb = el.closest('label'); if (!lb || lb.dataset.tipd) continue; lb.dataset.tipd = '1';
+    const tn = [...lb.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+    const b = document.createElement('span'); b.innerHTML = ib(TIPS[id]);
+    if (tn) tn.after(b.firstChild); else lb.appendChild(b.firstChild);
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tip]');
+  const open = document.querySelector('.tipx');
+  if (!b) { if (open && !e.target.closest('.tipx')) open.remove(); return }
+  e.preventDefault(); e.stopPropagation();
+  const was = open && open._b === b; if (open) open.remove(); if (was) return;
+  const t = document.createElement('div'); t.className = 'tipx'; t.setAttribute('role', 'note'); t.textContent = b.dataset.tip; t._b = b;
+  const host = b.closest('label, h1, h2') || b.parentElement; host.after(t);
+}, true);
+
 // ---------- diálogos ----------
-const shipDlg = ids => {
-  const one = ids.length === 1 ? S.orders.find(o => o.id === ids[0]) : null;
-  const etaFor = (car, cp) => { let n = ({ 'SEUR': 1, 'Correos Express': 2, 'MRW': 1 }[car] || 2) + (String(cp || '').startsWith('33') ? 0 : 1); const d = new Date(); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n-- } return d };
-  dlg(`<form id="fship" data-ids="${ids.join(',')}" style="display:grid;gap:12px"><h2>${one ? 'Enviar pedido LC-' + one.id : 'Enviar ' + ids.length + ' pedidos'}</h2>
- ${one ? `<p class="mini" style="margin:0">${esc(one.name)} · ${esc(one.address)}, ${esc(one.cp)} ${esc(one.city)}</p>` : `<p class="mini" style="margin:0">${ids.map(i => 'LC-' + i).join(', ')}</p>`}
- <div class="f2"><label>Transportista<select class="in" id="scar">${CAR.map(c => `<option>${c}</option>`).join('')}</select></label>${one ? '<label>Nº de seguimiento<input class="in" id="strk" placeholder="Se genera si lo dejas vacío"></label>' : ''}</div>
- <label>Entrega prevista<input class="in" type="date" id="seta" value="${ymd(etaFor(CAR[0], one ? one.cp : ''))}"></label>
- <p class="mini" style="margin:0">${one ? '' : 'Para varios pedidos, cada uno se calcula según su destino si no cambias la fecha. '}Se enviará un correo a cada cliente con el transportista, el seguimiento y la previsión de entrega.</p>
- <div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button type="button" class="btn ghost" data-dclose>Cancelar</button><button class="btn red" type="submit">Pasar a enviado</button></div></form>`);
-  $('#scar').addEventListener('change', e => { if (!$('#seta').dataset.touched) $('#seta').value = ymd(etaFor(e.target.value, one ? one.cp : '')) });
-  $('#seta').addEventListener('change', e => e.target.dataset.touched = '1');
+const pedTabs = () => { const pd = S.orders.filter(paid); return { pend: pd.filter(isPend), prep: pd.filter(o => o.status === 'preparado'), todos: pd, sinpago: S.orders.filter(o => o.status === 'pendiente_pago'), canc: S.orders.filter(o => o.status === 'cancelado') } };
+const pedMatch = o => { const q = S.oq.trim().toLowerCase(); return (!S.oc || o.name === S.oc) && (!q || (`lc-${o.id} ${o.name} ${o.city} ${o.email} ${o.phone}`).toLowerCase().includes(q)) };
+const histList = () => {
+  const om = new Map(S.orders.map(o => [o.id, o])), on = S.ho.replace(/\D/g, ''), c = S.hc.trim().toLowerCase(), q = S.hq.trim().toLowerCase();
+  return S.events.filter(e => { const o = om.get(e.order_id) || {}, d = ymd(new Date(e.at));
+    return (!on || String(e.order_id).includes(on)) && (!c || ((o.name || '') + ' ' + (o.email || '')).toLowerCase().includes(c)) && (!S.hs || e.to_status === S.hs) && (!S.ha || e.actor === S.ha)
+      && (!S.hd1 || d >= S.hd1) && (!S.hd2 || d <= S.hd2) && (!q || `${e.detail} ${e.actor_name} ${STL[e.from_status] || ''} ${STL[e.to_status] || ''}`.toLowerCase().includes(q)) });
+};
+const in2 = d => ymd(new Date(Date.now() + d * 864e5));
+const actDlg = (k, ids) => {
+  const os = ids.map(i => S.orders.find(o => o.id === i)).filter(Boolean), one = os.length === 1 ? os[0] : null;
+  const cur = one && dOn(one) ? ymd(new Date(dOn(one))) : '';
+  const T = { preparar: ['El pedido pasa a Envíos como preparado, listo para que lo recoja el transportista.', 'Le dice al cliente que su pedido ya está preparado y embalado, y que recibirá el enlace de seguimiento cuando salga.', true],
+    enviar: ['Elige el transportista y pega el enlace (o el número) de seguimiento que te haya dado.', 'Le envía al cliente el transportista, el enlace de seguimiento y la fecha de entrega prevista.', true],
+    incidencia: ['Anota el problema que te ha comunicado el transportista y la nueva fecha de entrega.', 'Le explica al cliente la incidencia y le da la nueva fecha de entrega.', true],
+    entregar: ['No hace falta hacerlo a mano: se marca solo en la fecha de entrega prevista.', 'Le confirma al cliente que su pedido figura como entregado.', false],
+    cancelar: ['El pedido queda cancelado y deja de contar en las ventas. Si ya estaba cobrado, haz la devolución desde la pasarela de pago.', 'Le avisa al cliente de la cancelación y del motivo, si lo escribes.', true] }[k];
+  dlg(`<form id="fact" data-a="${k}" data-ids="${ids.join(',')}" style="display:grid;gap:12px"><h2>${OA[k]} · ${one ? 'LC-' + one.id : ids.length + ' pedidos'}</h2>
+ <p class="mini" style="margin:0">${one ? `${esc(one.name)} · ${esc(one.address)}, ${esc(one.cp)} ${esc(one.city)}` : ids.map(i => 'LC-' + i).join(', ')}</p><p style="margin:0">${T[0]}</p>
+ ${k === 'enviar' ? `<label>Transportista<select class="in" id="acar">${CAR.map(c => `<option ${one && one.carrier === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>${one ? `<label>Enlace o nº de seguimiento<input class="in" id="atrk" placeholder="Pega aquí el enlace del transportista" value="${esc(one.tracking_url || one.tracking || '')}"></label>` : '<p class="mini" style="margin:0">Con varios pedidos a la vez no se pide el seguimiento; puedes añadirlo luego en cada uno con «Editar».</p>'}<label>Entrega prevista<input class="in" type="date" id="adate" min="${in2(0)}" value="${in2(2)}"></label>` : ''}
+ ${k === 'incidencia' ? `<label>Qué ha pasado<textarea class="in" id="atext" rows="3" required placeholder="Ej.: ausente en la entrega, la agencia lo intentará de nuevo mañana">${one && one.status === 'incidencia' ? esc(one.incident || '') : ''}</textarea></label><label>Nueva fecha de entrega<input class="in" type="date" id="adate" min="${in2(0)}" value="${cur && cur > in2(0) ? cur : in2(2)}"></label>` : ''}
+ ${k === 'cancelar' ? '<label>Motivo (opcional)<input class="in" id="atext" placeholder="Ej.: a petición del cliente"></label>' : ''}
+ <label class="ck"><input type="checkbox" id="amail" ${T[2] ? 'checked' : ''}>Enviar correo al cliente</label><p class="mini" style="margin:-6px 0 0">${T[1]}</p>
+ <div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button type="button" class="btn ghost" data-dclose>Volver</button><button class="btn red" type="submit">${OA[k]}</button></div></form>`);
+};
+const editDlg = o => {
+  const dv = dOn(o) ? ymd(new Date(dOn(o))) : '';
+  dlg(`<form id="fedit" data-id="${o.id}" style="display:grid;gap:12px"><h2>Editar pedido LC-${o.id}</h2><p class="mini" style="margin:0">${esc(o.name)} · ${esc(o.city)}. Corrige lo que haga falta: el cambio queda anotado en el historial.</p>
+ <div class="f2"><label>Estado<select class="in" id="est">${Object.entries(STL).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Transportista<select class="in" id="ecar"><option value="">—</option>${CAR.map(c => `<option ${o.carrier === c ? 'selected' : ''}>${c}</option>`).join('')}${o.carrier && !CAR.includes(o.carrier) ? `<option selected>${esc(o.carrier)}</option>` : ''}</select></label></div>
+ <label>Enlace o nº de seguimiento<input class="in" id="etrk" value="${esc(o.tracking_url || o.tracking || '')}"></label>
+ <label>Entrega prevista<input class="in" type="date" id="edate" value="${dv}"></label>
+ <label>Incidencia<textarea class="in" id="einc" rows="2">${esc(o.incident || '')}</textarea></label>
+ <label>Notas del pedido<textarea class="in" id="enot" rows="2">${esc(o.notes || '')}</textarea></label>
+ <label>Mensaje para el cliente (opcional)<textarea class="in" id="emsg" rows="2" placeholder="Se añade al correo y queda en el historial"></textarea></label>
+ <label class="ck"><input type="checkbox" id="amail">Enviar correo al cliente con el pedido actualizado</label>
+ <div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button type="button" class="btn ghost" data-dclose>Volver</button><button class="btn red" type="submit">Guardar cambios</button></div></form>`);
 };
 const ordDlg = o => {
-  const sub = +o.subtotal;
+  const adm = isAdmin(), evs = adm ? S.events.filter(e => e.order_id === o.id).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id - b.id) : [];
+  const ship = o.carrier ? `<br>Envío: ${esc(o.carrier)}${o.tracking || o.tracking_url ? ' · seguimiento ' + trkHTML(o) : ''}${dOn(o) && ['enviado', 'incidencia'].includes(o.status) ? ' · entrega prevista ' + fLong(dOn(o)) : ''}` : '';
   dlg(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2>Pedido LC-${o.id}</h2><div class="mini">${fdt(o.created_at)} · ${esc(o.name)} · ${esc(o.city)}</div></div>${stHTML(o)}</div><div class="scroll" style="margin:14px 0"><table><thead><tr><th>Producto</th><th style="text-align:right">Uds.</th><th style="text-align:right">Importe</th></tr></thead><tbody>${items(o).map(i => `<tr><td>${esc(i.name)}</td><td class="n">${i.qty}</td><td class="n">${eur(i.unit_price * i.qty)}</td></tr>`).join('')}<tr><td>Envío</td><td></td><td class="n">${+o.ship_cost ? eur(o.ship_cost) : 'Gratis'}</td></tr><tr><td><b>Total</b></td><td></td><td class="n"><b>${eur(o.total)}</b></td></tr></tbody></table></div>
- <p class="mini">${esc(o.address)}, ${esc(o.cp)} ${esc(o.city)} (${esc(o.province)}) · ${esc(o.phone)}${o.notes ? '<br>Indicaciones: ' + esc(o.notes) : ''}${o.nif ? '<br>Factura: ' + esc(o.nif) + ' ' + esc(o.company) : ''}<br>Pago: ${esc(o.pay_method)} · ${paid(o) || o.status === 'entregado' ? 'cobrado' + (o.pay_ref ? ' (ref. ' + esc(o.pay_ref) + ')' : '') : '<b style="color:var(--red)">pendiente de cobro</b>'}${o.carrier ? ` · ${esc(o.carrier)} · seguimiento ${esc(o.tracking)}` : ''}${o.eta ? ' · entrega prevista ' + fLong(o.eta + 'T12:00') : ''}</p>
- <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:end">${isAdmin() && isPend(o) ? `<button class="btn red" data-ship="${o.id}">Marcar enviado</button>` : ''}${!isAdmin() && o.status === 'pendiente_pago' ? `<button class="btn red" data-pay="${o.id}">Pagar</button>` : ''}<button class="btn ghost" data-dclose>Cerrar</button></div>`)
+ <p class="mini">${esc(o.address)}, ${esc(o.cp)} ${esc(o.city)} (${esc(o.province)}) · ${esc(o.phone)}${o.notes ? '<br>Indicaciones: ' + esc(o.notes) : ''}${o.nif ? '<br>Factura: ' + esc(o.nif) + ' ' + esc(o.company) : ''}<br>Pago: ${esc(o.pay_method)} · ${o.paid_at ? 'cobrado' + (o.pay_ref ? ' (ref. ' + esc(o.pay_ref) + ')' : '') : '<b style="color:var(--red)">pendiente de cobro</b>'}${ship}${o.status === 'incidencia' && o.incident ? `<br><b style="color:var(--red)">Incidencia:</b> ${esc(o.incident)}` : ''}</p>
+ ${adm ? `<h3 style="margin:6px 0 8px;font-size:15px">Historial del pedido</h3><div class="tl">${evs.map(e => `<div><i></i><b>${STL[e.to_status] || 'Cambio'}</b> <span class="mini">${fdt(e.at)} · ${ACT[e.actor] || ''}${e.actor_name ? ' (' + esc(e.actor_name) + ')' : ''}${e.mailed ? ' · ✉ correo al cliente' : ''}</span>${e.detail ? `<div class="mini">${esc(e.detail)}</div>` : ''}</div>`).join('') || '<div class="mini">Sin movimientos registrados.</div>'}</div>` : ''}
+ <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:end;margin-top:14px">${adm ? nextActs(o).map((k, i) => oaBtn(k, o, i ? 'ghost' : 'red')).join('') + (FROM.cancelar.includes(o.status) ? oaBtn('cancelar', o) : '') + `<button class="btn ghost" data-oedit="${o.id}">Editar</button><button class="btn ghost" data-hist="${o.id}">Ver en Historial</button>` : ''}${!adm && o.status === 'pendiente_pago' ? `<button class="btn red" data-pay="${o.id}">Pagar</button>` : ''}${!adm && o.tracking_url ? `<a class="btn red" href="${esc(o.tracking_url)}" target="_blank" rel="noopener">Seguir el envío</a>` : ''}<button class="btn ghost" data-dclose>Cerrar</button></div>`)
 };
 
 // artículos
@@ -482,7 +606,7 @@ const imgsHTML = () => D.imgs.map((x, i) => `<figure class="${i ? '' : 'cov'}"><
 const pvHTML = () => cardHTML({ ...D, id: 'pre', images: D.imgs.map(x => x.url) }, true) + (onOf(D) ? `<p class="mini" style="margin:0">El cliente ahorra ${eur(D.price - pvp(D))} por unidad.</p>` : '<p class="mini" style="margin:0">Así lo verá el cliente en la tienda.</p>');
 const refreshPF = () => { $('#pvw').innerHTML = pvHTML(); $('#imgs').innerHTML = imgsHTML(); $('#ofx').classList.toggle('on', D.on_offer); $('#ofx').querySelectorAll('.oi').forEach(x => x.disabled = !D.on_offer) };
 const prodForm = p => {
-  D = p ? { ...p, imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', description: '', price: 0, stock: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
+  D = p ? { ...p, imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', description: '', price: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
   const g = dlg(`<form id="pf" data-id="${p ? p.id : ''}"><h2 style="margin-bottom:14px">${p ? 'Editar artículo' : 'Nuevo artículo'}</h2><div class="pfg"><div style="display:grid;gap:12px">
  <label>Nombre<input class="in" id="pn" required value="${esc(D.name)}"></label>
  <div class="f2"><label>Categoría<select class="in" id="pc" required><option value="">Elige…</option>${S.cats.map(c => `<option value="${c.id}" ${c.id == D.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label>Precio PVP (€, IVA incl.)<input class="in" id="pp" required inputmode="decimal" value="${D.price ? fx(D.price) : ''}"></label></div>
@@ -490,7 +614,6 @@ const prodForm = p => {
  <div><div style="font:500 14px Poppins;margin-bottom:6px">Imágenes <span class="mini">(hasta 6; la primera es la portada)</span></div><div class="imgs" id="imgs"></div></div>
  <div class="ofbox" id="ofx"><label class="ck"><input type="checkbox" id="pof" ${D.on_offer ? 'checked' : ''}>Artículo en oferta</label>
  <div class="f2"><label>Descuento (%)<input class="in oi" id="ppct" inputmode="decimal" value="${D.offer_pct ? fx(D.offer_pct).replace(',00', '') : ''}"></label><label>PVP en oferta (€)<input class="in oi" id="ppo" inputmode="decimal" value="${D.on_offer && D.offer_pct ? fx(pvp(D)) : ''}"></label></div><p class="mini" style="margin:0">Escribe el porcentaje o el precio final: el otro se calcula solo.</p></div>
- <label>Stock (unidades)<input class="in" id="ps" type="number" min="0" value="${D.stock}"></label>
  <label class="ck"><input type="checkbox" id="pa" ${D.visible ? 'checked' : ''}>Visible en la tienda</label>
  <p class="err" id="perr"></p></div>
  <div class="pv"><div style="font:500 14px Poppins">Vista del cliente</div><div id="pvw"></div></div></div>
@@ -528,21 +651,34 @@ const userForm = u => {
 const CREDITS = [["Chorizos P6021974.jpg", "Amasuela-Luis Lafuente Agudín", "CC BY-SA 4.0"], ["Morcillas P6021975 RET.jpg", "Amasuela - Luis Lafuente Agudín", "CC BY-SA 4.0"], ["Compango fabada.jpg", "Jrfdiaz", "CC BY-SA 3.0"], ["Salchichón cortado en trozos sobre un plato azul.jpg", "JArribasphoto", "CC BY-SA 4.0"], ["Lomo ibérico bellota.jpg", "Ardo Beltz", "CC BY-SA 4.0"], ["Chorizo a la sidra.jpg", "Lu from Seattle, USA", "CC BY 2.0"], ["Fabada asturiana en Tielve (cropped).jpg", "Txo", "CC BY-SA 4.0"], ["Pate (32819820).jpg", "Charles Haynes", "CC BY-SA 2.0"], ["Asturian food, merienda in Pola de Lena.JPG", "Davidwishard", "CC BY 3.0"], ["Spelt flour 01.jpg", "Basotxerri", "CC BY-SA 4.0"], ["Polenta uncooked.jpg", "Popo le Chien", "CC BY-SA 3.0"], ["Afuega el pitu.jpg", "Amasuela - Luis Lafuente Agudín", "CC BY-SA 4.0"], ["Queso Casín.JPG", "Shalbat", "CC BY-SA 3.0"], ["Culín de sidra.jpeg", "Manuel Antonio García Pérez", "Dominio público"], ["Escanciar.jpg", "ECR", "Dominio público"], ["Spelt flour 02.jpg", "Basotxerri", "CC BY-SA 4.0"], ["Variedaes-afuega.jpg", "Denissf", "CC BY-SA 3.0"], ["Tapas de chorizo-2009.jpg", "Tamorlan", "CC BY 3.0"], ["Konservendose-1.jpg", "Rainer Zenz", "CC BY-SA 3.0"], ["Wrapped fruit basket.jpg", "Matthew Hoelscher", "CC BY-SA 2.0"]];
 
 // ---------- Excel ----------
-const exportXls = async () => {
+const loadXLSX = async () => {
   if (!window.XLSX) { await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s) }).catch(() => { }) }
-  if (!window.XLSX) { toast('No se pudo cargar el generador de Excel'); return }
-  const base = S.orders.filter(paid); const tabs = { pend: base.filter(isPend), env: base.filter(o => !isPend(o)), todos: base }; const q = S.oq.trim().toLowerCase();
-  let os = SEL.size ? S.orders.filter(o => SEL.has(o.id)) : tabs[S.ot].filter(o => (!S.oc || o.name === S.oc) && (!q || (`lc-${o.id} ${o.name} ${o.city} ${o.email} ${o.phone}`).toLowerCase().includes(q)));
+  if (!window.XLSX) toast('No se pudo cargar el generador de Excel'); return !!window.XLSX;
+};
+const exportXls = async () => {
+  if (!await loadXLSX()) return;
+  let os = SEL.size ? S.orders.filter(o => SEL.has(o.id)) : (pedTabs()[S.ot] || []).filter(pedMatch);
   os = [...os].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id); if (!os.length) { toast('No hay pedidos que exportar'); return }
   const dt = v => v ? new Date(v) : '';
-  const rows = os.map(o => ({ 'Nº pedido': 'LC-' + o.id, 'Fecha': dt(o.created_at), 'Cliente': o.name, 'Email': o.email, 'Teléfono': o.phone, 'Dirección': o.address, 'CP': o.cp, 'Población': o.city, 'Provincia': o.province, 'Artículos': itemsTxt(o), 'Unidades': units(o), 'Importe (€)': +o.total, 'Envío (€)': +o.ship_cost, 'Forma de pago': o.pay_method, 'Estado': STL[o.status], 'Transportista': o.carrier || '', 'Nº seguimiento': o.tracking || '', 'Fecha envío': dt(o.sent_at), 'Entrega prevista': o.eta ? new Date(o.eta + 'T12:00') : '', 'Notas reparto': o.notes || '', 'NIF': o.nif || '', 'Razón social': o.company || '' }));
+  const rows = os.map(o => ({ 'Nº pedido': 'LC-' + o.id, 'Fecha': dt(o.created_at), 'Cliente': o.name, 'Email': o.email, 'Teléfono': o.phone, 'Dirección': o.address, 'CP': o.cp, 'Población': o.city, 'Provincia': o.province, 'Artículos': itemsTxt(o), 'Unidades': units(o), 'Importe (€)': +o.total, 'Envío (€)': +o.ship_cost, 'Forma de pago': o.pay_method, 'Estado': STL[o.status], 'Transportista': o.carrier || '', 'Nº seguimiento': o.tracking || '', 'Fecha envío': dt(o.sent_at), 'Entrega prevista': dt(dOn(o)), 'Notas reparto': o.notes || '', 'NIF': o.nif || '', 'Razón social': o.company || '', 'Enlace de seguimiento': o.tracking_url || '', 'Incidencia': o.incident || '', 'Preparado': dt(o.prepared_at), 'Entregado': dt(o.delivered_at) }));
   const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true });
-  ws['!cols'] = [10, 11, 24, 28, 13, 26, 7, 16, 14, 44, 9, 11, 9, 13, 18, 15, 16, 11, 14, 30, 12, 20].map(w => ({ wch: w }));
-  const rg = XLSX.utils.decode_range(ws['!ref']); for (let r = 1; r <= rg.e.r; r++) { for (const c of [1, 17, 18]) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'd') cell.z = 'dd/mm/yyyy' } for (const c of [11, 12]) { const im = ws[XLSX.utils.encode_cell({ r, c })]; if (im) im.z = '#,##0.00 "€"' } }
+  ws['!cols'] = [10, 11, 24, 28, 13, 26, 7, 16, 14, 44, 9, 11, 9, 13, 22, 15, 16, 11, 14, 30, 12, 20, 40, 36, 11, 11].map(w => ({ wch: w }));
+  const rg = XLSX.utils.decode_range(ws['!ref']); for (let r = 1; r <= rg.e.r; r++) { for (const c of [1, 17, 18, 24, 25]) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'd') cell.z = 'dd/mm/yyyy' } for (const c of [11, 12]) { const im = ws[XLSX.utils.encode_cell({ r, c })]; if (im) im.z = '#,##0.00 "€"' } }
   ws['!autofilter'] = { ref: ws['!ref'] }; XLSX.utils.book_append_sheet(wb, ws, 'Pedidos');
-  const m = {}; os.forEach(o => { const c = m[o.email] || (m[o.email] = { 'Cliente': o.name, 'Email': o.email, 'Teléfono': o.phone, 'Población': o.city, 'Pedidos': 0, 'Pendientes de envío': 0, 'Importe total (€)': 0 }); c.Pedidos++; if (isPend(o)) c['Pendientes de envío']++; c['Importe total (€)'] = r2(c['Importe total (€)'] + +o.total) });
-  const ws2 = XLSX.utils.json_to_sheet(Object.values(m)); ws2['!cols'] = [26, 30, 13, 16, 9, 18, 16].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws2, 'Por cliente');
+  const m = {}; os.forEach(o => { const c = m[o.email] || (m[o.email] = { 'Cliente': o.name, 'Email': o.email, 'Teléfono': o.phone, 'Población': o.city, 'Pedidos': 0, 'Pendientes de preparar': 0, 'Importe total (€)': 0 }); c.Pedidos++; if (isPend(o)) c['Pendientes de preparar']++; c['Importe total (€)'] = r2(c['Importe total (€)'] + +o.total) });
+  const ws2 = XLSX.utils.json_to_sheet(Object.values(m)); ws2['!cols'] = [26, 30, 13, 16, 9, 20, 16].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws2, 'Por cliente');
   XLSX.writeFile(wb, `pedidos-la-corraina-${ymd(new Date())}.xlsx`, { cellDates: true }); toast(os.length + ' pedidos exportados');
+};
+const exportHist = async () => {
+  const evs = histList(); if (!evs.length) { toast('No hay movimientos que exportar'); return }
+  if (!await loadXLSX()) return;
+  const om = new Map(S.orders.map(o => [o.id, o]));
+  const rows = evs.map(e => { const o = om.get(e.order_id) || {}; return { 'Fecha y hora': new Date(e.at), 'Nº pedido': 'LC-' + e.order_id, 'Cliente': o.name || '', 'Email': o.email || '', 'Población': o.city || '', 'Estado anterior': STL[e.from_status] || '', 'Estado nuevo': STL[e.to_status] || '', 'Detalle': e.detail, 'Hecho por': ACT[e.actor] || e.actor, 'Nombre': e.actor_name, 'Correo al cliente': e.mailed ? 'Sí' : 'No' } });
+  const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true });
+  ws['!cols'] = [17, 10, 24, 28, 16, 22, 22, 60, 14, 20, 10].map(w => ({ wch: w }));
+  const rg = XLSX.utils.decode_range(ws['!ref']); for (let r = 1; r <= rg.e.r; r++) { const cell = ws[XLSX.utils.encode_cell({ r, c: 0 })]; if (cell && cell.t === 'd') cell.z = 'dd/mm/yyyy hh:mm' }
+  ws['!autofilter'] = { ref: ws['!ref'] }; XLSX.utils.book_append_sheet(wb, ws, 'Historial');
+  XLSX.writeFile(wb, `historial-pedidos-${ymd(new Date())}.xlsx`, { cellDates: true }); toast(evs.length + ' movimientos exportados');
 };
 
 // ---------- pago ----------
@@ -567,26 +703,27 @@ const installHelp = pl => {
 document.addEventListener('input', e => {
   if (D && e.target.closest('#pf')) {
     const id = e.target.id, v = e.target.value;
-    if (id === 'pn') D.name = v; else if (id === 'pc') D.category_id = v ? +v : ''; else if (id === 'pw') D.description = v; else if (id === 'ps') D.stock = Math.max(0, parseInt(v) || 0); else if (id === 'pa') D.visible = e.target.checked;
+    if (id === 'pn') D.name = v; else if (id === 'pc') D.category_id = v ? +v : ''; else if (id === 'pw') D.description = v; else if (id === 'pa') D.visible = e.target.checked;
     else if (id === 'pof') { D.on_offer = e.target.checked; if (D.on_offer && !D.offer_pct) { D.offer_pct = 10; $('#ppct').value = '10'; $('#ppo').value = D.price ? fx(pvp(D)) : '' } }
     else if (id === 'pp') { D.price = num(v) || 0; if (D.on_offer) $('#ppo').value = D.price ? fx(pvp(D)) : '' }
     else if (id === 'ppct') { const x = num(v); D.offer_pct = x > 0 && x < 100 ? x : 0; $('#ppo').value = D.price && D.offer_pct ? fx(pvp(D)) : '' }
     else if (id === 'ppo') { const x = num(v); D.offer_pct = D.price && x > 0 && x < D.price ? r2((1 - x / D.price) * 100) : 0; $('#ppct').value = D.offer_pct ? fx(D.offer_pct).replace(',00', '') : '' }
     if (id !== 'pimg') refreshPF(); return;
   }
-  const id = e.target.id; if (['q', 'oq', 'cq', 'aq', 'uq'].includes(id)) { S[id] = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(pos, pos) } }
+  const id = e.target.id; if (['q', 'oq', 'cq', 'aq', 'uq', 'ho', 'hc', 'hq'].includes(id)) { S[id] = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(pos, pos) } }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pimg' && D) { const fs = [...t.files].filter(f => f.type.startsWith('image/')).slice(0, 6 - D.imgs.length); for (const f of fs) { try { const b = await shrink(f); D.imgs.push({ blob: b, url: URL.createObjectURL(b) }) } catch { toast('No se pudo leer ' + f.name) } } refreshPF(); return }
   if (t.id === 'cimg' && CD) { const f = t.files[0]; if (f) shrink(f).then(b => { CD.img = { blob: b, url: URL.createObjectURL(b) }; $('#cimgs').innerHTML = cimgHTML() }).catch(() => toast('No se pudo leer la imagen')); return }
   if (t.id === 'ffa') { $('#fbox').hidden = !t.checked; $('#fnif').required = t.checked; return }
-  if (t.dataset.qi) { const p = prod(t.dataset.qi), left = Math.max(1, p.stock - (S.cart[p.id] || 0)); QTY[p.id] = Math.min(left, Math.max(1, parseInt(t.value) || 1)); t.value = QTY[p.id]; return }
-  if (t.dataset.ci) { const p = prod(t.dataset.ci), v = Math.min(p.stock, Math.max(0, parseInt(t.value) || 0)); if (v) S.cart[p.id] = v; else delete S.cart[p.id]; saveCart(); render(); if (v < (parseInt(t.value) || 0)) toast('Solo quedan ' + p.stock + ' unidades'); return }
+  if (t.dataset.qi) { const p = prod(t.dataset.qi), left = 99; QTY[p.id] = Math.min(left, Math.max(1, parseInt(t.value) || 1)); t.value = QTY[p.id]; return }
+  if (t.dataset.ci) { const p = prod(t.dataset.ci), v = Math.min(99, Math.max(0, parseInt(t.value) || 0)); if (v) S.cart[p.id] = v; else delete S.cart[p.id]; saveCart(); render(); return }
   if (t.dataset.sel) { const id = +t.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id); render() }
   else if ('selall' in t.dataset) { document.querySelectorAll('[data-sel]').forEach(c => { const id = +c.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id) }); render() }
   else if (t.id === 'oc') { S.oc = t.value; render() }
   else if (t.id === 'og') { S.og = t.checked; render() }
+  else if (['hs', 'ha', 'hd1', 'hd2'].includes(t.id)) { S[t.id] = t.value; render() }
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rmi],[data-cvi]'); if (!b || !D) return; e.preventDefault(); e.stopPropagation();
@@ -641,37 +778,38 @@ document.addEventListener('click', async e => {
   if ('rmci' in d) { CD.img = null; $('#cimgs').innerHTML = cimgHTML(); return }
   if ('newp' in d) { prodForm(null); return }
   if (d.edp) { prodForm(prod(d.edp)); return }
-  if (d.stk) { const p = prod(d.stk), v = Math.max(0, p.stock + +d.d); if (await upd('products', p.id, { stock: v })) { p.stock = v; render() } return }
   if (d.vis) { const p = prod(d.vis); if (await upd('products', p.id, { visible: !p.visible }, `${p.name} ${p.visible ? 'oculto' : 'visible'} en la tienda`)) { p.visible = !p.visible; render() } return }
   if (d.delp) { const p = prod(d.delp); confirmDlg(`¿Eliminar «${esc(p.name)}»?`, 'Dejará de aparecer en la tienda y en este listado. Los pedidos que ya lo incluyen conservan su nombre y precio. Si solo quieres retirarlo un tiempo, usa «En tienda».', 'Eliminar', `data-delok="${p.id}"`); return }
   if (d.delok) { $('#dlg').close(); const p = prod(d.delok); if (await upd('products', p.id, { deleted: true, visible: false }, p.name + ' eliminado')) { p.deleted = true; p.visible = false; render() } return }
   if (d.ot) { S.ot = d.ot; SEL.clear(); render(); return }
-  if (d.ship) { shipDlg([+d.ship]); return }
-  if ('shipsel' in d) { shipDlg(S.orders.filter(o => SEL.has(o.id) && isPend(o)).map(o => o.id)); return }
+  if (d.oa) { actDlg(d.oa, [+d.oid]); return }
+  if (d.oasel) { const ids = S.orders.filter(o => SEL.has(o.id) && FROM[d.oasel].includes(o.status)).map(o => o.id); if (ids.length) actDlg(d.oasel, ids); return }
+  if (d.oedit) { editDlg(S.orders.find(x => x.id == d.oedit)); return }
+  if (d.et) { S.et = d.et; SEL.clear(); render(); return }
+  if (d.hist) { Object.assign(S, { ho: String(d.hist), hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); if ($('#dlg').open) $('#dlg').close(); go('historial'); return }
+  if ('hclr' in d) { Object.assign(S, { ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); render(); return }
+  if ('hxls' in d) { exportHist(); return }
   if ('selnone' in d) { SEL.clear(); render(); return }
   if ('xls' in d) { exportXls(); return }
   if (d.dy) { S.dy = +d.dy; S.dm = ''; render(); return }
   if (d.dm !== undefined) { S.dm = S.dm === d.dm ? '' : d.dm; render(); return }
   if (d.gs) { S.gs = d.gs; render(); return }
   if (d.pyon) { S.set[d.pyon] = !S.set[d.pyon]; render(); return }
-  if (d.deliv) { const o = S.orders.find(x => x.id == d.deliv); const p = { status: 'entregado', delivered_at: new Date().toISOString() }; if (await upd('orders', o.id, p, `LC-${o.id} entregado`)) { Object.assign(o, p); render() } return }
-  if (d.inc) { const o = S.orders.find(x => x.id == d.inc); if (await upd('orders', o.id, { status: 'incidencia' }, `LC-${o.id} con incidencia`)) { o.status = 'incidencia'; render() } return }
-  if (d.retry) { const o = S.orders.find(x => x.id == d.retry); if (await upd('orders', o.id, { status: 'enviado' }, `LC-${o.id} vuelve a reparto`)) { o.status = 'enviado'; render() } return }
   if (d.ord) { ordDlg(S.orders.find(x => x.id == d.ord)); return }
   // cliente
   if (d.pay) { t.disabled = true; const o = S.orders.find(x => x.id == d.pay); try { await startPay(o.id, o.guest_token) } catch (x) { t.disabled = false; info('No se pudo iniciar el pago', esc(tr(x))) } return }
   if (d.go === 'cesta') $('#added').classList.remove('on');
   if (d.go) { go(d.go); return }
   if (d.cat) { S.cat = d.cat; S.q = ''; go('tienda'); return }
-  if (d.qd) { const p = prod(d.qd), left = Math.max(1, p.stock - (S.cart[p.id] || 0)); QTY[p.id] = Math.min(left, Math.max(1, qv(p.id) + +d.d)); const i = document.querySelector(`[data-qi="${p.id}"]`); if (i) i.value = QTY[p.id]; return }
+  if (d.qd) { const p = prod(d.qd), left = 99; QTY[p.id] = Math.min(left, Math.max(1, qv(p.id) + +d.d)); const i = document.querySelector(`[data-qi="${p.id}"]`); if (i) i.value = QTY[p.id]; return }
   if (d.add) {
-    const p = prod(d.add), i = document.querySelector(`[data-qi="${p.id}"]`); const want = Math.max(1, parseInt(i && i.value) || qv(p.id)), left = p.stock - (S.cart[p.id] || 0), n = Math.min(want, left); if (n <= 0) { toast('No quedan más unidades'); return }
+    const p = prod(d.add), i = document.querySelector(`[data-qi="${p.id}"]`); const want = Math.max(1, parseInt(i && i.value) || qv(p.id)), left = 99 - (S.cart[p.id] || 0), n = Math.min(want, left); if (n <= 0) { toast('No quedan más unidades'); return }
     S.cart[p.id] = (S.cart[p.id] || 0) + n; QTY[p.id] = 1; saveCart(); render(); const a = $('#added'); $('#addedT').textContent = `${n} × ${p.name} añadido${n > 1 ? 's' : ''} a la cesta${n < want ? ' (no hay más stock)' : ''}.`; a.classList.add('on'); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove('on'), 7000); return
   }
   if ('shop' in d) { S.cat = ''; S.q = ''; $('#added').classList.remove('on'); go('tienda'); return }
   if (d.crm) { delete S.cart[d.crm]; saveCart(); render(); toast(prod(d.crm).name + ' quitado de la cesta'); return }
   if (t.id === 'cartTop') { go('cesta'); return }
-  if (d.cq) { const p = prod(d.cq); S.cart[d.cq] = Math.min(p.stock, Math.max(0, (S.cart[d.cq] || 0) + +d.d)); if (!S.cart[d.cq]) delete S.cart[d.cq]; saveCart(); render(); return }
+  if (d.cq) { const p = prod(d.cq); S.cart[d.cq] = Math.min(99, Math.max(0, (S.cart[d.cq] || 0) + +d.d)); if (!S.cart[d.cq]) delete S.cart[d.cq]; saveCart(); render(); return }
 });
 
 const val = id => $(id) ? $(id).value.trim() : '';
@@ -709,10 +847,23 @@ document.addEventListener('submit', async e => {
       f.reset(); await loadClient(); render(); toast('Mensaje enviado · tienes una copia en tu correo'); return
     }
     if (id === 'frep') { await fn('messages', { action: 'reply', thread: S.mk, body: val('#rt2') }); await reload(); toast('Respuesta enviada al cliente por correo'); return }
-    if (id === 'fship') {
-      const ids = f.dataset.ids.split(',').map(Number), touched = $('#seta').dataset.touched || ids.length === 1;
-      const r = await fn('orders-ship', { ids, carrier: $('#scar').value, tracking: $('#strk') ? val('#strk') : '', eta: touched ? $('#seta').value : '' });
-      ids.forEach(i => SEL.delete(i)); $('#dlg').close(); await reload(); toast(`${r.sent} pedido${r.sent > 1 ? 's' : ''} enviado${r.sent > 1 ? 's' : ''} · correo al cliente con la previsión de entrega`); return
+    if (id === 'fact') {
+      const k = f.dataset.a, ids = f.dataset.ids.split(',').map(Number), body = { action: k, ids, mail: $('#amail').checked };
+      if ($('#acar')) body.carrier = $('#acar').value; if ($('#atrk')) body.tracking = val('#atrk'); if ($('#adate')) body.deliver_on = $('#adate').value; if ($('#atext')) body.text = val('#atext');
+      const r = await fn('order-action', body); ids.forEach(i => SEL.delete(i)); $('#dlg').close(); await reload();
+      toast(`${r.done} pedido${r.done === 1 ? '' : 's'}: ${OA[k].toLowerCase()}${body.mail ? ` · ${r.mailed} correo${r.mailed === 1 ? '' : 's'} enviado${r.mailed === 1 ? '' : 's'}` : ''}${r.skipped.length ? ` · ${r.skipped.length} sin cambiar por su estado` : ''}`); return
+    }
+    if (id === 'fedit') {
+      const o = S.orders.find(x => x.id == f.dataset.id), fields = {}, dv = dOn(o) ? ymd(new Date(dOn(o))) : '';
+      if ($('#est').value !== o.status) fields.status = $('#est').value;
+      if ($('#ecar').value !== (o.carrier || '')) fields.carrier = $('#ecar').value;
+      if (val('#etrk') !== (o.tracking_url || o.tracking || '')) { fields.tracking = val('#etrk'); fields.carrier = $('#ecar').value }
+      if ($('#edate').value !== dv) fields.deliver_on = $('#edate').value;
+      if (val('#einc') !== (o.incident || '')) fields.incident = val('#einc');
+      if (val('#enot') !== (o.notes || '')) fields.notes = val('#enot');
+      const note = val('#emsg'); if (!Object.keys(fields).length && !note) { $('#dlg').close(); toast('Sin cambios'); return }
+      const r = await fn('order-action', { action: 'editar', id: o.id, fields, note, mail: $('#amail').checked });
+      $('#dlg').close(); await reload(); toast(`LC-${o.id} actualizado${r.mailed ? ' · correo enviado al cliente' : ''}`); return
     }
     if (id === 'fpay') {
       const nc = num($('#shc').value), nf = num($('#shf').value);
@@ -761,7 +912,7 @@ document.addEventListener('submit', async e => {
       if (D.on_offer && !(D.offer_pct > 0)) { err.textContent = 'Indica el porcentaje o el PVP de la oferta, o desmarca «En oferta».'; $('#ppct').focus(); return }
       err.textContent = D.imgs.some(x => x.blob) ? 'Subiendo imágenes…' : '';
       const images = []; for (const x of D.imgs) images.push(x.blob ? await upload(x.blob, 'articulos') : x.url);
-      const data = { name: D.name.trim(), category_id: D.category_id, description: D.description.trim(), price: r2(D.price), on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, stock: D.stock, visible: D.visible, images };
+      const data = { name: D.name.trim(), category_id: D.category_id, description: D.description.trim(), price: r2(D.price), on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images };
       const pid = f.dataset.id;
       if (pid) must(await sb.from('products').update(data).eq('id', pid)); else must(await sb.from('products').insert(data));
       $('#dlg').close(); await reload(); toast(pid ? 'Artículo actualizado' : 'Artículo creado'); return
