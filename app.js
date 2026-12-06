@@ -683,7 +683,12 @@ document.addEventListener('submit', async e => {
     if (id === 'fset') {
       const a = $('#np').value; if (a !== $('#np2').value) { $('#serr').textContent = 'Las contraseñas no coinciden.'; return }
       const { error } = await sb.auth.updateUser({ password: a }); if (error) { $('#serr').textContent = tr(error); return }
-      S.setpw = false; const { data } = await sb.auth.getUser(); await afterAuth(data.user); toast('Contraseña guardada'); return
+      // Contraseña creada: se cierra la sesión del enlace y se lleva al inicio de sesión con el correo ya puesto
+      const { data } = await sb.auth.getUser(); const em = data && data.user ? data.user.email : '';
+      await sb.auth.signOut(); S.setpw = false; S.me = null; S.guest = false; S.ltab = 'in'; S.orders = []; S.msgs = [];
+      history.replaceState(null, '', location.pathname); render();
+      setTimeout(() => { if ($('#le')) { $('#le').value = em; $('#lp').focus() } }, 50);
+      info('Contraseña guardada', 'Tu cuenta ya está activa. Inicia sesión con tu correo y la contraseña que acabas de crear. También puedes descargar la app desde esta pantalla.'); return
     }
     if (id === 'freg') {
       const em = val('#re').toLowerCase();
