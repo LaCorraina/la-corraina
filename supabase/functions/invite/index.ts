@@ -1,6 +1,6 @@
 // Invitar a un amigo: envía un correo con el enlace a la entrada de La Corraina.
 // El texto es fijo (solo cambia el nombre de quien invita) y hay límites para que no se use como spam.
-import { admin, APP_URL, fail, handler, json, sendMail } from "../_shared/util.ts";
+import { admin, APP_URL, fail, handler, json, sendMail, smtpPass, smtpUser } from "../_shared/util.ts";
 
 const SUBJ = " te invita a La Corraina";
 
@@ -10,7 +10,7 @@ Deno.serve(handler(async (req) => {
   const name = String(b.name ?? "").replace(/[\r\n<>]/g, " ").trim().slice(0, 60);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("Correo no válido");
   if (!name) return fail("Escribe tu nombre");
-  if (!Deno.env.get("SMTP_USER") || !Deno.env.get("SMTP_PASS")) return fail("Correo sin configurar");
+  if (!smtpUser() || !smtpPass()) return fail("Correo sin configurar");
 
   const sb = admin();
   const hour = new Date(Date.now() - 3600e3).toISOString(), day = new Date(Date.now() - 86400e3).toISOString();

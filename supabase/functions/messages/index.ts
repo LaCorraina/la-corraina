@@ -1,5 +1,5 @@
 // Mensajes cliente <-> La Corraina, con copia por correo a ambas partes
-import { admin, caller, fail, handler, json, sendMail, settings } from "../_shared/util.ts";
+import { admin, caller, fail, handler, json, sendMail, settings, smtpUser } from "../_shared/util.ts";
 
 Deno.serve(handler(async (req) => {
   const b = await req.json();
@@ -8,7 +8,7 @@ Deno.serve(handler(async (req) => {
   const me = await caller(req);
   const sb = admin();
   const s = await settings();
-  const adminMail = s.admin_email || Deno.env.get("SMTP_USER") || "";
+  const adminMail = s.admin_email || smtpUser() || "";
 
   if (b.action === "reply") {
     if (!me || me.role !== "admin") return fail("Solo un administrador puede responder", 403);

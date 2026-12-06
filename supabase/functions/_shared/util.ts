@@ -2,6 +2,9 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
+// Datos de Gmail (se aceptan también los nombres SMPT_ por si se escribieron así)
+export const smtpUser = () => Deno.env.get("SMTP_USER") || Deno.env.get("SMPT_USER") || "";
+export const smtpPass = () => (Deno.env.get("SMTP_PASS") || Deno.env.get("SMPT_PASS") || "").replace(/\s+/g, "");
 export const APP_URL = Deno.env.get("APP_URL") ?? "https://lacorraina.github.io/la-corraina/";
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -45,7 +48,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 // Envío de correo por Gmail (SMTP 465). Si no está configurado, solo se registra el fallo.
 export async function sendMail(to: string, subject: string, text: string) {
-  const user = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
+  const user = smtpUser(), pass = smtpPass();
   const sb = admin();
   if (!user || !pass) {
     await sb.from("mail_log").insert({ to_email: to, subject, ok: false, error: "Correo sin configurar (SMTP_USER/SMTP_PASS)" });
