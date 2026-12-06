@@ -1,5 +1,16 @@
 project_id = "la-corraina"
 
+[auth]
+site_url = "https://lacorraina.github.io/la-corraina/"
+additional_redirect_urls = ["https://lacorraina.github.io/la-corraina/", "https://lacorraina.github.io/la-corraina/index.html"]
+enable_signup = false
+minimum_password_length = 8
+
+[auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = true
+
 [functions.register]
 verify_jwt = false
 

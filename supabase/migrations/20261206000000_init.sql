@@ -274,3 +274,18 @@ select x.n, c.id, x.d, x.p, x.o, x.pct, x.s, array[x.img] from (values
  ('Sidra natural','Sidra','Botella 70 cl',3.20,false,0,60,'img/p14.jpg'),
  ('Sidra natural, caja de 6','Sidra','6 botellas de 70 cl',18.00,false,0,20,'img/p15.jpg')
 ) as x(n,cat,d,p,o,pct,s,img) join public.categories c on c.name = x.cat;
+
+-- ---------- Permisos de la API (la seguridad fina la ponen las políticas RLS) ----------
+grant usage on schema public to anon, authenticated;
+grant select on public.categories, public.products, public.settings to anon, authenticated;
+grant insert, update, delete on public.categories, public.products to authenticated;
+grant update on public.settings to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, update on public.orders to authenticated;
+grant select on public.order_items to authenticated;
+grant select on public.messages to authenticated;
+grant select on public.mail_log to authenticated;
+grant usage on all sequences in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;

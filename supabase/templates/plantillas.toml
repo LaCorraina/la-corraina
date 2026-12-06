@@ -1,0 +1,12 @@
+[auth.email.template.invite]
+subject = "Bienvenido a La Corraina: crea tu contraseña"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "La Corraina: elige tu nueva contraseña"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "La Corraina: confirma tu nuevo correo"
+content_path = "./supabase/templates/email_change.html"
+
