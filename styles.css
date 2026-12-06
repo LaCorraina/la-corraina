@@ -311,3 +311,4 @@ main{padding-top:20px}
 .lqr canvas{width:120px;height:auto;border-radius:8px}
 .lqr .qrb{justify-content:start;margin:0}.lqr .qrb .btn{min-height:40px;padding:0 12px;font-size:14px}
 @media(max-width:480px){.top .role .ub{display:none}.top{gap:8px}.top .inv{width:44px;height:44px}}
+.qrz{padding:0;border:0;background:none;cursor:zoom-in;display:block;min-height:0}.qrz canvas{display:block}.qrw.big canvas{width:min(420px,82vw)}

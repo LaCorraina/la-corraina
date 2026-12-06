@@ -193,7 +193,7 @@ ${t === 'in' ? `<form id="fin" class="lf"><label>Correo electrónico<input class
 <label class="ck"><input type="checkbox" required>Acepto la política de privacidad</label><p class="err" id="rerr"></p><button class="btn red" type="submit">Crear cuenta</button></form>`
   : `<form id="fset" class="lf"><h2>Crea tu contraseña</h2><p class="mini" style="margin:0">${S.me ? `Hola${S.me.name ? ', ' + esc(S.me.name.split(' ')[0]) : ''}. ` : ''}Elige una contraseña de al menos 8 caracteres para entrar en La Corraina.</p><label>Nueva contraseña<input class="in" id="np" type="password" minlength="8" required autocomplete="new-password"></label><label>Repítela<input class="in" id="np2" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="serr"></p><button class="btn red" type="submit">Guardar y entrar</button></form>`}
 ${t !== 'set' ? `<div class="or"><span>o</span></div><button class="btn ghost" style="width:100%" data-guest>Entrar sin registrarme</button><p class="mini" style="margin:8px 0 0;text-align:center">Podrás comprar igual: te pediremos los datos de envío al hacer el pedido.</p>` : ''}</div>
-${t !== 'set' ? installHTML() + `<div class="lqr"><canvas id="lgqr" aria-label="Código QR para abrir La Corraina"></canvas><div><b>Comparte La Corraina</b><p class="mini" style="margin:4px 0 10px">Escanea este código con otro móvil o compártelo: abre esta misma pantalla para entrar o descargar la app.</p>${qrBtns('lgqr')}</div></div>` : ''}
+${t !== 'set' ? installHTML() + `<div class="lqr"><button type="button" class="qrz" data-qrbig title="Pulsa para ampliar" aria-label="Ampliar el código QR"><canvas id="lgqr"></canvas></button><div><b>Comparte La Corraina</b><p class="mini" style="margin:4px 0 10px">Escanea este código con otro móvil o compártelo: abre esta misma pantalla para entrar o descargar la app.</p>${qrBtns('lgqr')}</div></div>` : ''}
 <p class="who" style="text-align:center">La receta original de <b>Cal Xabú</b></p><button class="lnk" style="justify-self:center" data-credits>Créditos de las fotos</button></div>`
 };
 
@@ -614,6 +614,10 @@ document.addEventListener('click', async e => {
   if ('credits' in d) { dlg(`<h2>Créditos de las fotos</h2><p class="mini">Fotos provisionales de Wikimedia Commons, usadas según su licencia. No muestran productos de La Corraina.</p><div class="scroll" style="max-height:55vh;overflow:auto"><table><tbody>${CREDITS.map(c => `<tr><td class="mini">${esc(c[0])}</td><td class="mini">${esc(c[1])}</td><td class="mini">${esc(c[2])}</td></tr>`).join('')}</tbody></table></div><div style="display:flex;justify-content:end;margin-top:12px"><button class="btn" data-dclose>Cerrar</button></div>`); return }
   if ('dclose' in d) { $('#dlg').close(); return }
   if ('invite' in d) { inviteDlg(); return }
+  if ('qrbig' in d) {
+    dlg(`<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><h2>Comparte La Corraina</h2><button class="chip" data-dclose aria-label="Cerrar">✕</button></div><p class="mini" style="margin:0 0 12px">Escanea este código con la cámara del móvil para abrir La Corraina, o cópialo y compártelo.</p><div class="qrw big"><canvas id="bigqr" aria-label="Código QR de La Corraina"></canvas></div>${qrBtns('bigqr')}`);
+    drawQR($('#bigqr'), APP_URL).catch(er => toast(er.message)); return
+  }
   if (d.qrcopy) { qrCopy($('#' + d.qrcopy)); return }
   if (d.qrshare) { qrShare($('#' + d.qrshare)); return }
   if ('lnkcopy' in d) { try { await navigator.clipboard.writeText(APP_URL); toast('Enlace copiado') } catch { t.previousElementSibling.select() } return }
