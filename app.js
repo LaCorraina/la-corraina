@@ -52,6 +52,9 @@ const pvp = p => onOf(p) ? r2(p.price * (1 - p.offer_pct / 100)) : +p.price;
 const live = () => S.prods.filter(p => !p.deleted);
 const prod = id => S.prods.find(p => p.id == id);
 const catName = id => (S.cats.find(c => c.id == id) || {}).name || '';
+const pcats = p => ((p.cat_ids && p.cat_ids.length) ? p.cat_ids : p.category_id ? [p.category_id] : []).map(Number);
+const inCat = (p, id) => pcats(p).includes(+id);
+const catNames = p => pcats(p).map(catName).filter(Boolean).join(', ');
 const LOGO = '<svg class="ph" viewBox="0 0 300 240" style="padding:14%;color:var(--ink)" aria-hidden="true"><use href="#logo"/></svg>';
 const pic = p => p.images && p.images.length ? `<img class="ph" src="${esc(p.images[0])}" alt="" loading="lazy">` : LOGO;
 const catPic = c => c.image_url ? `<img class="ph" src="${esc(c.image_url)}" alt="" loading="lazy">` : LOGO;
@@ -208,7 +211,7 @@ ${t !== 'set' ? installHTML() + `<div class="lqr"><button type="button" class="q
 const priceHTML = p => onOf(p) ? `<span class="pw"><span class="pr off">${eur(pvp(p))}</span><s class="old">${eur(p.price)}</s></span>` : `<span class="pr">${eur(p.price)}</span>`;
 const cardHTML = (p, pre) => {
   const inC = !pre && S.cart[p.id] || 0, dis = pre ? 'disabled' : '';
-  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art">${pic(p)}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(p.category_id) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small><div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
+  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art">${pic(p)}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(S.view === 'tienda' && S.cat && inCat(p, S.cat) ? S.cat : (pcats(p)[0] || p.category_id)) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small><div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
  ${`<div class="buy"><span class="qty"><button type="button" ${dis} data-qd="${p.id}" data-d="-1" aria-label="Una unidad menos">−</button><input class="qin" ${dis} type="number" min="1" max="99" value="${pre ? 1 : qv(p.id)}" data-qi="${p.id}" aria-label="Unidades de ${esc(p.name)}"><button type="button" ${dis} data-qd="${p.id}" data-d="1" aria-label="Una unidad más">+</button></span><button type="button" class="btn red" ${pre ? 'disabled' : ''} data-add="${p.id}">Añadir</button></div>`}</div></article>`
 };
 const stHTML = o => `<span class="st s-${STC[o.status]}">${STL[o.status]}</span>`;
@@ -295,7 +298,7 @@ envios() {
     ent: S.orders.filter(o => o.status === 'entregado').sort((a, b) => new Date(b.delivered_at || 0) - new Date(a.delivered_at || 0)).slice(0, 60) };
   const list = tabs[S.et] || tabs.prep, sel = list.filter(o => SEL.has(o.id));
   const step = o => ({ preparado: 0, enviado: 1, incidencia: 1, entregado: 2 }[o.status] ?? 0);
-  const card = o => `<div class="ship${o.status === 'incidencia' ? ' inc' : ''}"><div class="tp"><div>${S.et === 'prep' ? `<input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"> ` : ''}<span style="font:600 20px Oswald">LC-${o.id}</span> ${stHTML(o)}</div><span class="mini">${o.carrier ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') : eur(o.total)}</span></div>
+  const card = o => `<div class="ship${o.status === 'incidencia' ? ' sinc' : ''}"><div class="tp"><div>${S.et === 'prep' ? `<input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"> ` : ''}<span style="font:600 20px Oswald">LC-${o.id}</span> ${stHTML(o)}</div><span class="mini">${o.carrier ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') : eur(o.total)}</span></div>
  <div>${esc(o.name)} · ${esc(o.address)}, ${esc(o.cp)} ${esc(o.city)}<div class="mini">${esc(itemsTxt(o))}</div></div>
  <div class="trk trk3"><span class="fill" style="width:${step(o) * 33.33}%"></span>${['Preparado', 'Enviado', 'Entregado'].map((s, i) => `<div class="${i <= step(o) ? 'on' : ''}"><i></i>${s}</div>`).join('')}</div>
  ${o.status === 'incidencia' ? `<p class="mini" style="margin:0;color:var(--red)"><b>Incidencia:</b> ${esc(o.incident)}</p>` : ''}
@@ -320,13 +323,13 @@ historial() {
 },
 articulos() {
   const q = S.aq.trim().toLowerCase();
-  const all = live(), list = all.filter(p => !q || (p.name + ' ' + catName(p.category_id)).toLowerCase().includes(q));
+  const all = live(), list = all.filter(p => !q || (p.name + ' ' + catNames(p)).toLowerCase().includes(q));
   return `<div class="head"><div><h1>Artículos</h1><p>${all.length} artículos · ${all.filter(onOf).length} en oferta · ${all.filter(p => !p.visible).length} ocultos.</p></div><div class="tools"><input class="srch" id="aq" type="search" placeholder="Buscar artículo" value="${esc(S.aq)}" aria-label="Buscar artículo"><button class="btn red" data-newp>Nuevo artículo</button></div></div>
- <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catName(p.category_id))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>
+ <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catNames(p))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>
  <p class="note">Ocultar retira el artículo de la tienda sin borrarlo. Eliminar lo quita del catálogo; los pedidos ya hechos conservan su nombre y precio.</p>`
 },
 categorias() {
-  const n = id => live().filter(p => p.category_id === id).length;
+  const n = id => live().filter(p => inCat(p, id)).length;
   return `<div class="head"><div><h1>Categorías</h1><p>Son las secciones que ve el cliente al entrar en la tienda, en este orden.</p></div><div class="tools"><button class="btn red" data-newc>Nueva categoría</button></div></div>
  <div class="scroll"><table><thead><tr><th>Orden</th><th>Imagen</th><th>Categoría</th><th style="text-align:right">Artículos</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${S.cats.map((c, i) => `<tr class="${c.visible ? '' : 'off'}"><td><span class="qty"><button data-cmv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button data-cmv="${i}" data-d="1" ${i < S.cats.length - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button></span></td><td><div class="th">${catPic(c)}</div></td><td><b>${esc(c.name)}</b><div class="mini">${esc(c.description)}</div></td><td class="n">${n(c.id)}</td><td><button class="sw" role="switch" aria-checked="${c.visible}" data-cvis="${c.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edc="${c.id}">Editar</button><button class="btn del" data-delc="${c.id}">Eliminar</button></span></td></tr>`).join('')}</tbody></table></div>
  <p class="note">Solo se puede eliminar una categoría vacía: antes cambia de categoría sus artículos desde Artículos. Ocultarla la retira de la tienda sin tocar sus artículos.</p>`
@@ -377,16 +380,16 @@ tienda() {
   const srch = `<input class="srch" id="q" type="search" placeholder="Buscar en toda la tienda" value="${esc(S.q)}" aria-label="Buscar producto">`;
   const btns = `<button class="btn ghost" data-shop>Seguir comprando</button><button class="btn red" data-go="cesta">Ver cesta · ${cartQ()}</button>`;
   const grid = list => list.length ? `<div class="grid">${[...list].sort((a, b) => onOf(b) - onOf(a)).map(p => cardHTML(p)).join('')}</div>` : '<div class="empty">No hay artículos aquí por ahora.</div>';
-  if (q) { const list = vis.filter(p => (p.name + ' ' + p.description + ' ' + catName(p.category_id)).toLowerCase().includes(q)); return `<div class="head"><div><div class="crumb"><button data-shop>Tienda</button>›<span>Búsqueda</span></div><h1>«${esc(S.q)}»</h1><p>${list.length} resultado${list.length === 1 ? '' : 's'}</p></div><div class="tools">${srch}${btns}</div></div>${grid(list)}` }
+  if (q) { const list = vis.filter(p => (p.name + ' ' + p.description + ' ' + catNames(p)).toLowerCase().includes(q)); return `<div class="head"><div><div class="crumb"><button data-shop>Tienda</button>›<span>Búsqueda</span></div><h1>«${esc(S.q)}»</h1><p>${list.length} resultado${list.length === 1 ? '' : 's'}</p></div><div class="tools">${srch}${btns}</div></div>${grid(list)}` }
   if (S.cat) {
     const c = S.cat === 'ofertas' ? { name: 'Ofertas', description: 'Precios rebajados por tiempo limitado' } : S.cats.find(x => x.id == S.cat);
     if (!c) { S.cat = ''; return V.tienda() }
-    const list = S.cat === 'ofertas' ? vis.filter(onOf) : vis.filter(p => p.category_id == S.cat);
+    const list = S.cat === 'ofertas' ? vis.filter(onOf) : vis.filter(p => inCat(p, S.cat));
     return `<div class="head"><div><div class="crumb"><button data-shop>Tienda</button>›<span>${esc(c.name)}</span></div><h1>${esc(c.name)}</h1><p>${esc(c.description || '')}</p></div><div class="tools">${btns}</div></div>${grid(list)}<p class="note">${shipNote()}</p>`
   }
   const of = vis.filter(onOf);
   return `<div class="head"><div><h1>Del ahumadero a tu mesa</h1><p>Productos de Aller, con la receta de Ca’l Xabú. Elige una categoría.</p></div><div class="tools">${srch}<button class="btn red" data-go="cesta">Ver cesta · ${cartQ()}</button></div></div>
- <div class="cg">${of.length ? `<button class="cc ofc" data-cat="ofertas"><div class="art">${pic(of[0])}<span class="ofr">-%</span><span class="ofb">Oferta</span></div><div class="cb"><h3>Ofertas</h3><small>${of.length} artículo${of.length > 1 ? 's' : ''} rebajado${of.length > 1 ? 's' : ''}</small></div></button>` : ''}${cs.map(c => { const n = vis.filter(p => p.category_id === c.id).length; return `<button class="cc" data-cat="${c.id}"><div class="art">${catPic(c)}</div><div class="cb"><h3>${esc(c.name)}</h3><small>${esc(c.description || '')}</small><small><b>${n} artículo${n === 1 ? '' : 's'}</b></small></div></button>` }).join('')}</div>
+ <div class="cg">${of.length ? `<button class="cc ofc" data-cat="ofertas"><div class="art">${pic(of[0])}<span class="ofr">-%</span><span class="ofb">Oferta</span></div><div class="cb"><h3>Ofertas</h3><small>${of.length} artículo${of.length > 1 ? 's' : ''} rebajado${of.length > 1 ? 's' : ''}</small></div></button>` : ''}${cs.map(c => { const n = vis.filter(p => inCat(p, c.id)).length; return `<button class="cc" data-cat="${c.id}"><div class="art">${catPic(c)}</div><div class="cb"><h3>${esc(c.name)}</h3><small>${esc(c.description || '')}</small><small><b>${n} artículo${n === 1 ? '' : 's'}</b></small></div></button>` }).join('')}</div>
  <p class="note">${shipNote()}</p>`
 },
 cesta() {
@@ -487,7 +490,6 @@ const reload = async () => { await loadAll(); render() };
 const ib = t => `<button type="button" class="ib" data-tip="${esc(t)}" aria-label="Más información" title="Más información">i</button>`;
 const TIPS = {
   pn: 'Nombre del artículo tal como lo verá el cliente en la tienda.',
-  pc: 'Sección de la tienda en la que aparece. Las categorías se crean y ordenan en «Categorías».',
   pp: 'Precio de venta al público por unidad, con IVA incluido.',
   pw: 'Formato o peso que se muestra bajo el nombre, por ejemplo «Ristra 500 g».',
   pof: 'Marca esta casilla para poner el artículo en oferta: se mostrará el precio rebajado y el original tachado.',
@@ -524,11 +526,7 @@ const TIPS = {
   einc: 'Texto de la incidencia del transporte, si la hay.',
   enot: 'Indicaciones del cliente para el reparto o notas internas del pedido.',
   emsg: 'Texto opcional que se añade al correo para el cliente y queda en el historial.',
-  ho: 'Escribe el número del pedido (sin «LC-») para ver solo sus movimientos.',
-  hc: 'Filtra por nombre o correo del cliente.',
-  hs: 'Muestra solo los movimientos en los que el pedido pasó a este estado.',
   ha: 'Administrador: cambios hechos a mano. Automático: el pago confirmado y la entrega automática. Cliente: la creación del pedido.',
-  hd1: 'Primer día del periodo a consultar.', hd2: 'Último día del periodo a consultar.',
   hq: 'Busca en el detalle: transportista, nº de seguimiento, texto de la incidencia, etc.',
   fnif: 'Rellénalo solo si necesitas factura a nombre de una empresa o autónomo.',
   fno: 'Cualquier indicación útil para el repartidor: portal, horario, a quién dejarlo…',
@@ -539,8 +537,8 @@ function addTips(root) {
     const el = root.querySelector('#' + id); if (!el) continue;
     const lb = el.closest('label'); if (!lb || lb.dataset.tipd) continue; lb.dataset.tipd = '1';
     const tn = [...lb.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
-    const b = document.createElement('span'); b.innerHTML = ib(TIPS[id]);
-    if (tn) tn.after(b.firstChild); else lb.appendChild(b.firstChild);
+    const w = document.createElement('span'); w.className = 'lbt'; w.innerHTML = ib(TIPS[id]);
+    if (tn) { tn.before(w); w.prepend(tn) } else lb.appendChild(w);
   }
 }
 document.addEventListener('click', e => {
@@ -606,10 +604,11 @@ const imgsHTML = () => D.imgs.map((x, i) => `<figure class="${i ? '' : 'cov'}"><
 const pvHTML = () => cardHTML({ ...D, id: 'pre', images: D.imgs.map(x => x.url) }, true) + (onOf(D) ? `<p class="mini" style="margin:0">El cliente ahorra ${eur(D.price - pvp(D))} por unidad.</p>` : '<p class="mini" style="margin:0">Así lo verá el cliente en la tienda.</p>');
 const refreshPF = () => { $('#pvw').innerHTML = pvHTML(); $('#imgs').innerHTML = imgsHTML(); $('#ofx').classList.toggle('on', D.on_offer); $('#ofx').querySelectorAll('.oi').forEach(x => x.disabled = !D.on_offer) };
 const prodForm = p => {
-  D = p ? { ...p, imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', description: '', price: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
+  D = p ? { ...p, cat_ids: pcats(p), imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', cat_ids: [], description: '', price: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
   const g = dlg(`<form id="pf" data-id="${p ? p.id : ''}"><h2 style="margin-bottom:14px">${p ? 'Editar artículo' : 'Nuevo artículo'}</h2><div class="pfg"><div style="display:grid;gap:12px">
  <label>Nombre<input class="in" id="pn" required value="${esc(D.name)}"></label>
- <div class="f2"><label>Categoría<select class="in" id="pc" required><option value="">Elige…</option>${S.cats.map(c => `<option value="${c.id}" ${c.id == D.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label>Precio PVP (€, IVA incl.)<input class="in" id="pp" required inputmode="decimal" value="${D.price ? fx(D.price) : ''}"></label></div>
+ <label>Precio PVP (€, IVA incl.)<input class="in" id="pp" required inputmode="decimal" value="${D.price ? fx(D.price) : ''}"></label>
+ <div><div class="lbh">Categorías ${ib('Marca todas las secciones de la tienda en las que quieres que aparezca el artículo. La primera que marques es la principal: es la que se ve en la etiqueta de la ficha.')}</div><div class="cks">${S.cats.map(c => `<label class="ck"><input type="checkbox" data-pcat="${c.id}" ${D.cat_ids.includes(c.id) ? 'checked' : ''}>${esc(c.name)}</label>`).join('') || '<span class="mini">Crea antes alguna categoría.</span>'}</div></div>
  <label>Descripción o formato (opcional)<input class="in" id="pw" placeholder="Ristra 500 g" value="${esc(D.description)}"></label>
  <div><div style="font:500 14px Poppins;margin-bottom:6px">Imágenes <span class="mini">(hasta 6; la primera es la portada)</span></div><div class="imgs" id="imgs"></div></div>
  <div class="ofbox" id="ofx"><label class="ck"><input type="checkbox" id="pof" ${D.on_offer ? 'checked' : ''}>Artículo en oferta</label>
@@ -632,6 +631,7 @@ const catForm = c => {
  <label>Nombre<input class="in" id="cn" required value="${esc(c ? c.name : '')}"></label>
  <label>Descripción corta<input class="in" id="cd" value="${esc(c ? c.description : '')}" placeholder="Se muestra bajo el nombre"></label>
  <div><div style="font:500 14px Poppins;margin-bottom:4px">Imagen</div><div id="cimgs">${cimgHTML()}</div></div>
+ <div><div class="lbh">Artículos de esta categoría ${ib('Marca los artículos que quieres que aparezcan en esta categoría. Un artículo puede estar a la vez en varias categorías; en gris se ven las otras en las que ya está.')}</div>${live().length > 6 ? '<input class="in" id="cps" type="search" placeholder="Buscar artículo" aria-label="Buscar artículo" style="margin-bottom:6px">' : ''}<div class="cks cpl" id="cpl">${live().map(p => { const o = pcats(p).filter(x => !c || x !== c.id).map(catName).filter(Boolean).join(', '); return `<label class="ck" data-pn="${esc(p.name.toLowerCase())}"><input type="checkbox" data-cprod="${p.id}" ${c && inCat(p, c.id) ? 'checked' : ''}><span>${esc(p.name)}${o ? `<small class="mini"> · ${esc(o)}</small>` : ''}</span></label>` }).join('') || '<span class="mini">Todavía no hay artículos.</span>'}</div></div>
  <label class="ck"><input type="checkbox" id="ca" ${!c || c.visible ? 'checked' : ''}>Visible en la tienda</label><p class="err" id="cerr"></p>
  <div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button type="button" class="btn ghost" data-dclose>Cancelar</button><button class="btn red" type="submit">${c ? 'Guardar' : 'Crear categoría'}</button></div></form>`)
 };
@@ -701,9 +701,11 @@ const installHelp = pl => {
 
 // ---------- eventos ----------
 document.addEventListener('input', e => {
+  if (e.target.id === 'cps') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('#cpl [data-pn]').forEach(l => l.hidden = !!q && !l.dataset.pn.includes(q)); return }
+  if (D && e.target.dataset.pcat) { const c = +e.target.dataset.pcat; D.cat_ids = e.target.checked ? [...new Set([...D.cat_ids, c])] : D.cat_ids.filter(x => x !== c); D.category_id = D.cat_ids[0] || ''; refreshPF(); return }
   if (D && e.target.closest('#pf')) {
     const id = e.target.id, v = e.target.value;
-    if (id === 'pn') D.name = v; else if (id === 'pc') D.category_id = v ? +v : ''; else if (id === 'pw') D.description = v; else if (id === 'pa') D.visible = e.target.checked;
+    if (id === 'pn') D.name = v; else if (id === 'pw') D.description = v; else if (id === 'pa') D.visible = e.target.checked;
     else if (id === 'pof') { D.on_offer = e.target.checked; if (D.on_offer && !D.offer_pct) { D.offer_pct = 10; $('#ppct').value = '10'; $('#ppo').value = D.price ? fx(pvp(D)) : '' } }
     else if (id === 'pp') { D.price = num(v) || 0; if (D.on_offer) $('#ppo').value = D.price ? fx(pvp(D)) : '' }
     else if (id === 'ppct') { const x = num(v); D.offer_pct = x > 0 && x < 100 ? x : 0; $('#ppo').value = D.price && D.offer_pct ? fx(pvp(D)) : '' }
@@ -773,7 +775,7 @@ document.addEventListener('click', async e => {
   if (d.edc) { catForm(S.cats.find(c => c.id == d.edc)); return }
   if (d.cmv) { const i = +d.cmv, j = i + +d.d; const a = S.cats[i], b2 = S.cats[j]; if (!a || !b2) return; S.cats.forEach((c, k) => c.position = k + 1); [a.position, b2.position] = [b2.position, a.position]; [S.cats[i], S.cats[j]] = [b2, a]; render(); await act(async () => { must(await sb.from('categories').update({ position: a.position }).eq('id', a.id)); must(await sb.from('categories').update({ position: b2.position }).eq('id', b2.id)); for (const c of S.cats) if (c !== a && c !== b2) await sb.from('categories').update({ position: c.position }).eq('id', c.id) }); return }
   if (d.cvis) { const c = S.cats.find(x => x.id == d.cvis); if (await upd('categories', c.id, { visible: !c.visible }, `${c.name} ${c.visible ? 'oculta' : 'visible'} en la tienda`)) { c.visible = !c.visible; render() } return }
-  if (d.delc) { const c = S.cats.find(x => x.id == d.delc), n = live().filter(p => p.category_id === c.id).length; if (n) info(`No se puede eliminar «${esc(c.name)}»`, `Tiene ${n} artículo${n > 1 ? 's' : ''}. Cámbialos de categoría o elimínalos en Artículos, o bien oculta la categoría.`); else confirmDlg(`¿Eliminar la categoría «${esc(c.name)}»?`, 'Dejará de aparecer en la tienda.', 'Eliminar', `data-delcok="${c.id}"`); return }
+  if (d.delc) { const c = S.cats.find(x => x.id == d.delc), solo = live().filter(p => inCat(p, c.id) && pcats(p).length === 1).length, n = live().filter(p => inCat(p, c.id)).length; if (solo) info(`No se puede eliminar «${esc(c.name)}»`, `${solo} artículo${solo > 1 ? 's' : ''} solo está${solo > 1 ? 'n' : ''} en esta categoría y se quedaría${solo > 1 ? 'n' : ''} sin ninguna. Añádelos a otra categoría (o elimínalos) en Artículos, o bien oculta la categoría.`); else confirmDlg(`¿Eliminar la categoría «${esc(c.name)}»?`, `Dejará de aparecer en la tienda.${n ? ` Sus ${n} artículo${n > 1 ? 's' : ''} siguen en sus otras categorías.` : ''}`, 'Eliminar', `data-delcok="${c.id}"`); return }
   if (d.delcok) { $('#dlg').close(); if (await act(async () => must(await sb.from('categories').delete().eq('id', d.delcok)), 'Categoría eliminada')) { S.cats = S.cats.filter(c => c.id != d.delcok); render() } return }
   if ('rmci' in d) { CD.img = null; $('#cimgs').innerHTML = cimgHTML(); return }
   if ('newp' in d) { prodForm(null); return }
@@ -901,18 +903,25 @@ document.addEventListener('submit', async e => {
       if (S.cats.some(c => c.name.toLowerCase() === n.toLowerCase() && c.id != cid)) { $('#cerr').textContent = 'Ya existe una categoría con ese nombre.'; return }
       let url = CD.img ? CD.img.url : ''; if (CD.img && CD.img.blob) url = await upload(CD.img.blob, 'categorias');
       const data = { name: n, description: val('#cd'), image_url: url, visible: $('#ca').checked };
+      let id2 = cid ? +cid : null;
       if (cid) must(await sb.from('categories').update(data).eq('id', cid));
-      else must(await sb.from('categories').insert({ ...data, position: S.cats.length + 1 }));
-      $('#dlg').close(); await reload(); toast(cid ? 'Categoría guardada' : 'Categoría creada'); return
+      else id2 = must(await sb.from('categories').insert({ ...data, position: S.cats.length + 1 }).select('id').single()).id;
+      let ch = 0;
+      for (const ck of f.querySelectorAll('[data-cprod]')) {
+        const p = prod(ck.dataset.cprod), has = inCat(p, id2); if (ck.checked === has) continue;
+        const ids = ck.checked ? [...pcats(p), id2] : pcats(p).filter(x => x !== id2);
+        must(await sb.from('products').update({ cat_ids: ids, category_id: ids[0] || null }).eq('id', p.id)); ch++;
+      }
+      $('#dlg').close(); await reload(); toast((cid ? 'Categoría guardada' : 'Categoría creada') + (ch ? ` · ${ch} artículo${ch > 1 ? 's' : ''} actualizado${ch > 1 ? 's' : ''}` : '')); return
     }
     if (id === 'pf') {
       const err = $('#perr');
-      if (!D.name.trim() || !D.category_id) { err.textContent = 'Nombre y categoría son obligatorios.'; return }
+      if (!D.name.trim() || !D.cat_ids.length) { err.textContent = 'Escribe el nombre y marca al menos una categoría.'; return }
       if (!(D.price > 0)) { err.textContent = 'Indica un precio mayor que 0.'; $('#pp').focus(); return }
       if (D.on_offer && !(D.offer_pct > 0)) { err.textContent = 'Indica el porcentaje o el PVP de la oferta, o desmarca «En oferta».'; $('#ppct').focus(); return }
       err.textContent = D.imgs.some(x => x.blob) ? 'Subiendo imágenes…' : '';
       const images = []; for (const x of D.imgs) images.push(x.blob ? await upload(x.blob, 'articulos') : x.url);
-      const data = { name: D.name.trim(), category_id: D.category_id, description: D.description.trim(), price: r2(D.price), on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images };
+      const data = { name: D.name.trim(), category_id: D.cat_ids[0], cat_ids: D.cat_ids, description: D.description.trim(), price: r2(D.price), on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images };
       const pid = f.dataset.id;
       if (pid) must(await sb.from('products').update(data).eq('id', pid)); else must(await sb.from('products').insert(data));
       $('#dlg').close(); await reload(); toast(pid ? 'Artículo actualizado' : 'Artículo creado'); return
