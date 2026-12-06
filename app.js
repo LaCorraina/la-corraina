@@ -39,7 +39,7 @@ const S = {
   me: null, guest: false, view: '', ltab: 'in', setpw: false,
   cats: [], prods: [], set: {}, orders: [], users: [], msgs: [], mail: [],
   cart: ls.get('lc-cart', {}), gtok: ls.get('lc-gtok', []), gmsg: ls.get('lc-gmsg', null),
-  cat: '', q: '', aq: '', uq: '', uf: 'todos', cq: '', oq: '', oc: '', ot: 'pend', og: false, et: 'prep', events: [], ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', dy: new Date().getFullYear(), dm: '', gs: 'v', mk: '',
+  cat: '', q: '', aq: '', uq: '', uf: 'todos', cq: '', oq: '', oc: '', ot: 'pend', og: false, et: 'prep', events: [], ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0, dy: new Date().getFullYear(), dm: '', gs: 'v', mk: '',
 };
 const saveCart = () => ls.set('lc-cart', S.cart);
 const QTY = {}; const qv = id => QTY[id] || 1;
@@ -310,7 +310,7 @@ envios() {
  ${list.length ? `<div class="two">${list.map(card).join('')}</div>` : `<div class="empty">${S.et === 'prep' ? 'No hay pedidos preparados. Se preparan desde Pedidos.' : S.et === 'cam' ? 'No hay pedidos en camino.' : 'Todavía no hay pedidos entregados.'}</div>`}`
 },
 historial() {
-  const all = histList(), list = all.slice(0, 400), om = new Map(S.orders.map(o => [o.id, o]));
+  const all = histList(), PG = 25, pages = Math.max(1, Math.ceil(all.length / PG)); if (!(S.hp < pages)) S.hp = 0; const list = all.slice(S.hp * PG, S.hp * PG + PG), om = new Map(S.orders.map(o => [o.id, o]));
   const sts = Object.keys(STL), f = S.ho || S.hc || S.hq || S.hs || S.ha || S.hd1 || S.hd2;
   return `<div class="head"><div><h1>Historial ${ib('Cada cambio de un pedido queda anotado aquí: quién lo hizo (administrador, el cliente o el sistema de forma automática), de qué estado a cuál pasó, el detalle y si se envió correo al cliente. Filtra por pedido, cliente, estado, tipo o fechas y exporta el resultado a Excel.')}</h1><p>${all.length.toLocaleString('es-ES')} movimiento${all.length === 1 ? '' : 's'}${f ? ' con estos filtros' : ''}.</p></div><div class="tools"><button class="btn" data-hxls>Exportar a Excel</button></div></div>
  <div class="hf box"><label>Nº pedido<input class="in" id="ho" inputmode="numeric" placeholder="1050" value="${esc(S.ho)}"></label><label>Cliente<input class="in" id="hc" placeholder="Nombre o correo" value="${esc(S.hc)}"></label>
@@ -319,7 +319,7 @@ historial() {
  <label>Desde<input class="in" type="date" id="hd1" value="${S.hd1}"></label><label>Hasta<input class="in" type="date" id="hd2" value="${S.hd2}"></label>
  <label class="hq">Buscar<input class="in srch" id="hq" type="search" placeholder="Texto del detalle, transportista, incidencia…" value="${esc(S.hq)}"></label>${f ? '<button class="btn ghost" data-hclr>Quitar filtros</button>' : ''}</div>
  <div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Pedido</th><th>Cliente</th><th>Cambio</th><th>Detalle</th><th>Hecho por</th><th>Correo</th></tr></thead><tbody>${list.map(e => { const o = om.get(e.order_id) || {}; return `<tr><td class="mini" style="white-space:nowrap">${fdt(e.at)}</td><td><b>LC-${e.order_id}</b><div><button class="lnk" data-hist="${e.order_id}">Ver historial</button></div></td><td>${esc(o.name || '')}<div class="mini">${esc(o.city || '')}</div></td><td>${e.from_status ? `<span class="mini">${STL[e.from_status] || e.from_status} →</span><br>` : ''}${e.to_status ? `<span class="st s-${STC[e.to_status]}">${STL[e.to_status]}</span>` : ''}</td><td class="it">${esc(e.detail)}</td><td>${ACT[e.actor] || e.actor}<div class="mini">${esc(e.actor_name)}</div></td><td>${e.mailed ? '<span title="Correo enviado al cliente">✉ Sí</span>' : '<span class="mini">No</span>'}</td></tr>` }).join('') || '<tr><td colspan="7">No hay movimientos con estos filtros.</td></tr>'}</tbody></table></div>
- ${all.length > list.length ? `<p class="note">Se muestran los ${list.length} más recientes; afina los filtros o exporta a Excel para verlos todos.</p>` : ''}`
+ ${pages > 1 ? `<div class="pgr"><button class="btn ghost" data-hp="${S.hp - 1}" ${S.hp ? '' : 'disabled'}>‹ Anterior</button><span>Página <b>${S.hp + 1}</b> de ${pages} · movimientos ${S.hp * PG + 1}–${S.hp * PG + list.length} de ${all.length}</span><button class="btn ghost" data-hp="${S.hp + 1}" ${S.hp + 1 < pages ? '' : 'disabled'}>Siguiente ›</button></div>` : ''}`
 },
 articulos() {
   const q = S.aq.trim().toLowerCase();
@@ -712,7 +712,7 @@ document.addEventListener('input', e => {
     else if (id === 'ppo') { const x = num(v); D.offer_pct = D.price && x > 0 && x < D.price ? r2((1 - x / D.price) * 100) : 0; $('#ppct').value = D.offer_pct ? fx(D.offer_pct).replace(',00', '') : '' }
     if (id !== 'pimg') refreshPF(); return;
   }
-  const id = e.target.id; if (['q', 'oq', 'cq', 'aq', 'uq', 'ho', 'hc', 'hq'].includes(id)) { S[id] = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(pos, pos) } }
+  const id = e.target.id; if (['q', 'oq', 'cq', 'aq', 'uq', 'ho', 'hc', 'hq'].includes(id)) { S[id] = e.target.value; S.hp = 0; const pos = e.target.selectionStart; render(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(pos, pos) } }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
@@ -725,7 +725,7 @@ document.addEventListener('change', async e => {
   else if ('selall' in t.dataset) { document.querySelectorAll('[data-sel]').forEach(c => { const id = +c.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id) }); render() }
   else if (t.id === 'oc') { S.oc = t.value; render() }
   else if (t.id === 'og') { S.og = t.checked; render() }
-  else if (['hs', 'ha', 'hd1', 'hd2'].includes(t.id)) { S[t.id] = t.value; render() }
+  else if (['hs', 'ha', 'hd1', 'hd2'].includes(t.id)) { S[t.id] = t.value; S.hp = 0; render() }
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rmi],[data-cvi]'); if (!b || !D) return; e.preventDefault(); e.stopPropagation();
@@ -788,9 +788,10 @@ document.addEventListener('click', async e => {
   if (d.oasel) { const ids = S.orders.filter(o => SEL.has(o.id) && FROM[d.oasel].includes(o.status)).map(o => o.id); if (ids.length) actDlg(d.oasel, ids); return }
   if (d.oedit) { editDlg(S.orders.find(x => x.id == d.oedit)); return }
   if (d.et) { S.et = d.et; SEL.clear(); render(); return }
-  if (d.hist) { Object.assign(S, { ho: String(d.hist), hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); if ($('#dlg').open) $('#dlg').close(); go('historial'); return }
-  if ('hclr' in d) { Object.assign(S, { ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); render(); return }
+  if (d.hist) { Object.assign(S, { ho: String(d.hist), hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0 }); if ($('#dlg').open) $('#dlg').close(); go('historial'); return }
+  if ('hclr' in d) { Object.assign(S, { ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0 }); render(); return }
   if ('hxls' in d) { exportHist(); return }
+  if (d.hp !== undefined && S.view === 'historial') { S.hp = Math.max(0, +d.hp); render(); const t0 = document.querySelector('#view .scroll'); if (t0) t0.scrollIntoView({ block: 'start' }); return }
   if ('selnone' in d) { SEL.clear(); render(); return }
   if ('xls' in d) { exportXls(); return }
   if (d.dy) { S.dy = +d.dy; S.dm = ''; render(); return }
