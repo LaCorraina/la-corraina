@@ -39,7 +39,7 @@ const S = {
   me: null, guest: false, view: '', ltab: 'in', setpw: false,
   cats: [], prods: [], set: {}, orders: [], users: [], msgs: [], mail: [],
   cart: ls.get('lc-cart', {}), gtok: ls.get('lc-gtok', []), gmsg: ls.get('lc-gmsg', null),
-  cat: '', q: '', aq: '', uq: '', uf: 'todos', cq: '', oq: '', oc: '', ot: 'pend', og: false, et: 'prep', events: [], ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0, dy: new Date().getFullYear(), dm: '', gs: 'v', mk: '',
+  cat: '', q: '', aq: '', uq: '', uf: 'todos', cq: '', oq: '', oc: '', ot: 'pend', og: false, et: 'prep', events: [], ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0, pg: {}, mt: 'conv', mq: '', mf: '', md1: '', md2: '', dy: new Date().getFullYear(), dm: '', gs: 'v', mk: '',
 };
 const saveCart = () => ls.set('lc-cart', S.cart);
 const QTY = {}; const qv = id => QTY[id] || 1;
@@ -98,7 +98,7 @@ async function loadAdmin() {
   const [o, m, ml, ev] = await Promise.all([
     sb.from('orders').select('*,order_items(*)').order('id', { ascending: false }),
     sb.from('messages').select('*').order('id'),
-    sb.from('mail_log').select('*').order('id', { ascending: false }).limit(12),
+    sb.from('mail_log').select('*').order('id', { ascending: false }).limit(3000),
     sb.from('order_events').select('*').order('at', { ascending: false }).order('id', { ascending: false }).limit(5000)]);
   S.orders = must(o); S.msgs = must(m); S.mail = must(ml); S.events = ev.error ? [] : ev.data;
   try { S.users = await fn('admin-users', { action: 'list' }) } catch (e) { S.users = []; toast(tr(e)) }
@@ -278,39 +278,41 @@ pedidos() {
   if (S.og) list.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
   [...SEL].forEach(id => { if (!list.some(o => o.id === id)) SEL.delete(id) });
   const selPend = list.filter(o => SEL.has(o.id) && isPend(o));
+  const PGx = pager('pedidos', list); list = PGx.list;
   const clients = [...new Set(S.orders.map(o => o.name))].sort((a, b) => a.localeCompare(b));
   const allSel = list.length && list.every(o => SEL.has(o.id));
   const row = o => `<tr><td><input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"></td><td><b>LC-${o.id}</b><div class="mini">${fd(o.paid_at || o.created_at)}</div></td><td><b>${esc(o.name)}</b><div class="mini">${esc(o.email)}<br>${esc(o.phone)}</div></td><td class="mini">${esc(o.address)}<br>${esc(o.cp)} ${esc(o.city)}</td><td class="it">${esc(itemsTxt(o))}${o.notes ? `<div class="mini">«${esc(o.notes)}»</div>` : ''}</td><td class="n"><b>${eur(o.total)}</b><div class="mini">${esc(o.pay_method)}</div></td><td>${stHTML(o)}${o.carrier ? `<div class="mini">${esc(o.carrier)}${o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : ''}${dOn(o) && ['enviado', 'incidencia'].includes(o.status) ? '<br>Entrega prevista: ' + fd(dOn(o)) : ''}</div>` : ''}</td><td><span class="acts">${nextActs(o).slice(0, 1).map(k => oaBtn(k, o, 'red')).join('')}<button class="btn ghost" data-ord="${o.id}">Ver</button></span></td></tr>`;
   let body = ''; if (S.og) { let cur = null; list.forEach(o => { if (o.name !== cur) { cur = o.name; const g = list.filter(x => x.name === cur); body += `<tr class="grp"><td></td><td colspan="4">${esc(cur)} · ${g.length} pedido${g.length > 1 ? 's' : ''}</td><td class="n">${eur(g.reduce((a, x) => a + +x.total, 0))}</td><td colspan="2"></td></tr>` } body += row(o) }) } else body = list.map(row).join('');
-  const TB = [['pend', 'Pendientes de preparación'], ['prep', 'Preparados'], ['todos', 'Todos los cobrados'], ['sinpago', 'Sin pagar'], ['canc', 'Cancelados']];
+  const TB = [['pend', 'Pendientes de preparación'], ['prep', 'Preparados'], ['todos', 'Todos'], ['sinpago', 'Sin pagar'], ['canc', 'Cancelados']];
   return `<div class="head"><div><h1>Pedidos ${ib('Un pedido aparece aquí cuando el cliente lo ha pagado y el pago se ha confirmado: entra como «Pendiente de preparación». Cuando lo tengas preparado y embalado pulsa «Pedido preparado»: pasa a Envíos y, si lo marcas, el cliente recibe un correo.')}</h1><p>${tabs.pend.length ? `${tabs.pend.length} pendiente${tabs.pend.length > 1 ? 's' : ''} de preparar por ${eur(tabs.pend.reduce((a, o) => a + +o.total, 0))}.` : 'Nada pendiente de preparar.'}</p></div><div class="tools"><button class="btn" data-xls>Exportar a Excel${SEL.size ? ` (${SEL.size})` : ''}</button></div></div>
  <div class="otb">${TB.map(([k, l]) => `<button class="chip" data-ot="${k}" aria-pressed="${S.ot === k}">${l} · ${tabs[k].length}</button>`).join('')}
  <select id="oc" aria-label="Filtrar por cliente"><option value="">Todos los clientes</option>${clients.map(c => `<option ${S.oc === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
  <input class="srch" id="oq" type="search" placeholder="Nº, cliente, ciudad, teléfono" value="${esc(S.oq)}" aria-label="Buscar pedido">
  <label class="ck"><input type="checkbox" id="og" ${S.og ? 'checked' : ''}>Agrupar por cliente</label></div>
  ${SEL.size ? `<div class="bulk"><span>${SEL.size} seleccionado${SEL.size > 1 ? 's' : ''}</span><span class="acts">${selPend.length ? `<button class="btn red" data-oasel="preparar">Marcar preparados (${selPend.length})</button>` : ''}<button class="btn" data-xls>Exportar selección</button><button class="btn" data-selnone>Quitar selección</button></span></div>` : ''}
- <div class="scroll"><table><thead><tr><th><input type="checkbox" class="ck2" data-selall ${allSel ? 'checked' : ''} aria-label="Seleccionar todos"></th><th>Pedido</th><th>Cliente</th><th>Envío a</th><th>Artículos</th><th style="text-align:right">Importe</th><th>Estado</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="8">No hay pedidos con este filtro.</td></tr>'}</tbody></table></div>
+ <div class="scroll"><table><thead><tr><th><input type="checkbox" class="ck2" data-selall ${allSel ? 'checked' : ''} aria-label="Seleccionar todos"></th><th>Pedido</th><th>Cliente</th><th>Envío a</th><th>Artículos</th><th style="text-align:right">Importe</th><th>Estado</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="8">No hay pedidos con este filtro.</td></tr>'}</tbody></table></div>${PGx.html}
  <p class="note">«Sin pagar» son pedidos en los que el cliente no terminó el pago: no hay que prepararlos. La exportación incluye los pedidos de la lista actual (o solo los seleccionados) y una hoja con el resumen por cliente.</p>`
 },
 envios() {
+  const ES = ['preparado', 'enviado', 'incidencia', 'entregado'];
   const tabs = { prep: S.orders.filter(o => o.status === 'preparado').sort((a, b) => a.id - b.id),
     cam: S.orders.filter(o => ['enviado', 'incidencia'].includes(o.status)).sort((a, b) => new Date(dOn(a) || 0) - new Date(dOn(b) || 0)),
-    ent: S.orders.filter(o => o.status === 'entregado').sort((a, b) => new Date(b.delivered_at || 0) - new Date(a.delivered_at || 0)).slice(0, 60) };
-  const list = tabs[S.et] || tabs.prep, sel = list.filter(o => SEL.has(o.id));
-  const step = o => ({ preparado: 0, enviado: 1, incidencia: 1, entregado: 2 }[o.status] ?? 0);
-  const card = o => `<div class="ship${o.status === 'incidencia' ? ' sinc' : ''}"><div class="tp"><div>${S.et === 'prep' ? `<input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"> ` : ''}<span style="font:600 20px Oswald">LC-${o.id}</span> ${stHTML(o)}</div><span class="mini">${o.carrier ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') : eur(o.total)}</span></div>
- <div>${esc(o.name)} · ${esc(o.address)}, ${esc(o.cp)} ${esc(o.city)}<div class="mini">${esc(itemsTxt(o))}</div></div>
- <div class="trk trk3"><span class="fill" style="width:${step(o) * 33.33}%"></span>${['Preparado', 'Enviado', 'Entregado'].map((s, i) => `<div class="${i <= step(o) ? 'on' : ''}"><i></i>${s}</div>`).join('')}</div>
- ${o.status === 'incidencia' ? `<p class="mini" style="margin:0;color:var(--red)"><b>Incidencia:</b> ${esc(o.incident)}</p>` : ''}
- ${['enviado', 'incidencia'].includes(o.status) && dOn(o) ? `<p class="mini" style="margin:0">Se marcará como entregado el <b>${fLong(dOn(o))}</b>.</p>` : o.status === 'entregado' ? `<p class="mini" style="margin:0">Entregado el ${fd(o.delivered_at)}.</p>` : `<p class="mini" style="margin:0">Preparado el ${fd(o.prepared_at || o.paid_at)}.</p>`}
- <div style="display:flex;gap:8px;flex-wrap:wrap">${nextActs(o).map((k, i) => oaBtn(k, o, i || o.status !== 'preparado' ? 'ghost' : 'red')).join('')}<button class="btn ghost" data-oedit="${o.id}">Editar</button><button class="btn ghost" data-ord="${o.id}">Ver</button></div></div>`;
-  return `<div class="head"><div><h1>Envíos ${ib('Preparados: pedidos embalados esperando al transportista; pulsa «Pasar a enviado», elige el transportista y pega el enlace de seguimiento. En camino: si el transportista avisa de un retraso, pulsa «Incidencia», escribe lo ocurrido y la nueva fecha. Si no hay incidencias, el pedido se marca solo como entregado 48 horas después del envío (o en la fecha que pongas).')}</h1><p>${tabs.prep.length} preparado${tabs.prep.length === 1 ? '' : 's'} · ${tabs.cam.length} en camino${tabs.cam.filter(o => o.status === 'incidencia').length ? ` (${tabs.cam.filter(o => o.status === 'incidencia').length} con incidencia)` : ''}.</p></div></div>
- <div class="otb">${[['prep', 'Preparados'], ['cam', 'En camino'], ['ent', 'Entregados']].map(([k, l]) => `<button class="chip" data-et="${k}" aria-pressed="${S.et === k}">${l} · ${tabs[k].length}</button>`).join('')}</div>
- ${sel.length ? `<div class="bulk"><span>${sel.length} seleccionado${sel.length > 1 ? 's' : ''}</span><span class="acts"><button class="btn red" data-oasel="enviar">Pasar a enviado (${sel.length})</button><button class="btn" data-selnone>Quitar selección</button></span></div>` : ''}
- ${list.length ? `<div class="two">${list.map(card).join('')}</div>` : `<div class="empty">${S.et === 'prep' ? 'No hay pedidos preparados. Se preparan desde Pedidos.' : S.et === 'cam' ? 'No hay pedidos en camino.' : 'Todavía no hay pedidos entregados.'}</div>`}`
+    ent: S.orders.filter(o => o.status === 'entregado').sort((a, b) => new Date(b.delivered_at || 0) - new Date(a.delivered_at || 0)),
+    todos: S.orders.filter(o => ES.includes(o.status)).sort((a, b) => b.id - a.id) };
+  const all = tabs[S.et] || tabs.prep;
+  [...SEL].forEach(id => { if (!all.some(o => o.id === id)) SEL.delete(id) });
+  const sel = all.filter(o => SEL.has(o.id)), selEnv = sel.filter(o => o.status === 'preparado'), selEnt = sel.filter(o => ['enviado', 'incidencia'].includes(o.status));
+  const PGx = pager('envios', all), list = PGx.list, allSel = list.length && list.every(o => SEL.has(o.id));
+  const dates = o => o.status === 'preparado' ? `Preparado ${fd(o.prepared_at || o.paid_at)}` : o.status === 'entregado' ? `Enviado ${fd(o.sent_at)}<br>Entregado ${fd(o.delivered_at)}` : `Enviado ${fd(o.sent_at)}<br><b>Entrega ${fd(dOn(o))}</b>`;
+  const row = o => `<tr><td><input type="checkbox" class="ck2" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''} aria-label="Seleccionar LC-${o.id}"></td><td><b>LC-${o.id}</b><div class="mini">${eur(o.total)}</div></td><td><b>${esc(o.name)}</b><div class="mini">${esc(o.address)}<br>${esc(o.cp)} ${esc(o.city)} · ${esc(o.phone)}</div></td><td class="it">${esc(itemsTxt(o))}</td><td>${o.carrier ? esc(o.carrier) + (o.tracking || o.tracking_url ? `<div class="mini">${trkHTML(o)}</div>` : '') : '<span class="mini">—</span>'}</td><td class="mini">${dates(o)}</td><td>${stHTML(o)}${o.status === 'incidencia' && o.incident ? `<div class="mini" style="color:var(--red)">${esc(o.incident)}</div>` : ''}</td><td><span class="acts">${nextActs(o).map((k, i) => oaBtn(k, o, i ? 'ghost' : 'red')).join('')}<button class="btn ghost" data-oedit="${o.id}">Editar</button><button class="btn ghost" data-ord="${o.id}">Ver</button></span></td></tr>`;
+  const inc = tabs.cam.filter(o => o.status === 'incidencia').length;
+  return `<div class="head"><div><h1>Envíos ${ib('Preparados: pedidos embalados esperando al transportista; pulsa «Pasar a enviado», elige el transportista y pega el enlace de seguimiento. En camino: si el transportista avisa de un retraso, pulsa «Incidencia», escribe lo ocurrido y la nueva fecha. Si no hay incidencias, el pedido se marca solo como entregado 48 horas después del envío (o en la fecha que pongas).')}</h1><p>${tabs.prep.length} preparado${tabs.prep.length === 1 ? '' : 's'} · ${tabs.cam.length} en camino${inc ? ` (${inc} con incidencia)` : ''}.</p></div></div>
+ <div class="otb">${[['prep', 'Preparados'], ['cam', 'En camino'], ['ent', 'Entregados'], ['todos', 'Todos']].map(([k, l]) => `<button class="chip" data-et="${k}" aria-pressed="${S.et === k}">${l} · ${tabs[k].length}</button>`).join('')}</div>
+ ${sel.length ? `<div class="bulk"><span>${sel.length} seleccionado${sel.length > 1 ? 's' : ''}</span><span class="acts">${selEnv.length ? `<button class="btn red" data-oasel="enviar">Pasar a enviado (${selEnv.length})</button>` : ''}${selEnt.length ? `<button class="btn red" data-oasel="entregar">Marcar entregados (${selEnt.length})</button>` : ''}<button class="btn" data-selnone>Quitar selección</button></span></div>` : ''}
+ <div class="scroll"><table><thead><tr><th><input type="checkbox" class="ck2" data-selall ${allSel ? 'checked' : ''} aria-label="Seleccionar todos"></th><th>Pedido</th><th>Cliente y dirección</th><th>Artículos</th><th>Transporte</th><th>Fechas</th><th>Estado</th><th></th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="8">${S.et === 'prep' ? 'No hay pedidos preparados. Se preparan desde Pedidos.' : S.et === 'cam' ? 'No hay pedidos en camino.' : 'No hay envíos.'}</td></tr>`}</tbody></table></div>${PGx.html}`
 },
 historial() {
-  const all = histList(), PG = 25, pages = Math.max(1, Math.ceil(all.length / PG)); if (!(S.hp < pages)) S.hp = 0; const list = all.slice(S.hp * PG, S.hp * PG + PG), om = new Map(S.orders.map(o => [o.id, o]));
+  const all = histList(), PGx = pager('historial', all), list = PGx.list, om = new Map(S.orders.map(o => [o.id, o]));
   const sts = Object.keys(STL), f = S.ho || S.hc || S.hq || S.hs || S.ha || S.hd1 || S.hd2;
   return `<div class="head"><div><h1>Historial ${ib('Cada cambio de un pedido queda anotado aquí: quién lo hizo (administrador, el cliente o el sistema de forma automática), de qué estado a cuál pasó, el detalle y si se envió correo al cliente. Filtra por pedido, cliente, estado, tipo o fechas y exporta el resultado a Excel.')}</h1><p>${all.length.toLocaleString('es-ES')} movimiento${all.length === 1 ? '' : 's'}${f ? ' con estos filtros' : ''}.</p></div><div class="tools"><button class="btn" data-hxls>Exportar a Excel</button></div></div>
  <div class="hf box"><label>Nº pedido<input class="in" id="ho" inputmode="numeric" placeholder="1050" value="${esc(S.ho)}"></label><label>Cliente<input class="in" id="hc" placeholder="Nombre o correo" value="${esc(S.hc)}"></label>
@@ -319,13 +321,14 @@ historial() {
  <label>Desde<input class="in" type="date" id="hd1" value="${S.hd1}"></label><label>Hasta<input class="in" type="date" id="hd2" value="${S.hd2}"></label>
  <label class="hq">Buscar<input class="in srch" id="hq" type="search" placeholder="Texto del detalle, transportista, incidencia…" value="${esc(S.hq)}"></label>${f ? '<button class="btn ghost" data-hclr>Quitar filtros</button>' : ''}</div>
  <div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Pedido</th><th>Cliente</th><th>Cambio</th><th>Detalle</th><th>Hecho por</th><th>Correo</th></tr></thead><tbody>${list.map(e => { const o = om.get(e.order_id) || {}; return `<tr><td class="mini" style="white-space:nowrap">${fdt(e.at)}</td><td><b>LC-${e.order_id}</b><div><button class="lnk" data-hist="${e.order_id}">Ver historial</button></div></td><td>${esc(o.name || '')}<div class="mini">${esc(o.city || '')}</div></td><td>${e.from_status ? `<span class="mini">${STL[e.from_status] || e.from_status} →</span><br>` : ''}${e.to_status ? `<span class="st s-${STC[e.to_status]}">${STL[e.to_status]}</span>` : ''}</td><td class="it">${esc(e.detail)}</td><td>${ACT[e.actor] || e.actor}<div class="mini">${esc(e.actor_name)}</div></td><td>${e.mailed ? '<span title="Correo enviado al cliente">✉ Sí</span>' : '<span class="mini">No</span>'}</td></tr>` }).join('') || '<tr><td colspan="7">No hay movimientos con estos filtros.</td></tr>'}</tbody></table></div>
- ${pages > 1 ? `<div class="pgr"><button class="btn ghost" data-hp="${S.hp - 1}" ${S.hp ? '' : 'disabled'}>‹ Anterior</button><span>Página <b>${S.hp + 1}</b> de ${pages} · movimientos ${S.hp * PG + 1}–${S.hp * PG + list.length} de ${all.length}</span><button class="btn ghost" data-hp="${S.hp + 1}" ${S.hp + 1 < pages ? '' : 'disabled'}>Siguiente ›</button></div>` : ''}`
+ ${PGx.html}`
 },
 articulos() {
   const q = S.aq.trim().toLowerCase();
   const all = live(), list = all.filter(p => !q || (p.name + ' ' + catNames(p)).toLowerCase().includes(q));
+  const PGx = pager('articulos', list);
   return `<div class="head"><div><h1>Artículos</h1><p>${all.length} artículos · ${all.filter(onOf).length} en oferta · ${all.filter(p => !p.visible).length} ocultos.</p></div><div class="tools"><input class="srch" id="aq" type="search" placeholder="Buscar artículo" value="${esc(S.aq)}" aria-label="Buscar artículo"><button class="btn red" data-newp>Nuevo artículo</button></div></div>
- <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catNames(p))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>
+ <div class="scroll"><table><thead><tr><th>Imagen</th><th>Artículo</th><th style="text-align:right">PVP</th><th>Oferta</th><th>En tienda</th><th>Acciones</th></tr></thead><tbody>${PGx.list.map(p => `<tr class="${p.visible ? '' : 'off'}"><td><div class="th">${pic(p)}</div></td><td><b>${esc(p.name)}</b><div class="mini">${esc(catNames(p))}${p.description ? ' · ' + esc(p.description) : ''}${p.images.length ? ` · ${p.images.length} foto${p.images.length > 1 ? 's' : ''}` : ''}</div></td><td class="n">${onOf(p) ? `<b style="color:var(--red)">${eur(pvp(p))}</b><div class="mini"><s>${eur(p.price)}</s></div>` : eur(p.price)}</td><td>${onOf(p) ? `<span class="st s-nuevo">-${Math.round(p.offer_pct)}%</span>` : '<span class="mini">No</span>'}</td><td><button class="sw" role="switch" aria-checked="${p.visible}" data-vis="${p.id}" aria-label="Visible en tienda"></button></td><td><span class="acts"><button class="btn ghost" data-edp="${p.id}">Editar</button><button class="btn del" data-delp="${p.id}">Eliminar</button></span></td></tr>`).join('') || '<tr><td colspan="6">No hay artículos.</td></tr>'}</tbody></table></div>${PGx.html}
  <p class="note">Ocultar retira el artículo de la tienda sin borrarlo. Eliminar lo quita del catálogo; los pedidos ya hechos conservan su nombre y precio.</p>`
 },
 categorias() {
@@ -338,18 +341,19 @@ clientes() {
   const m = {}; S.orders.filter(paid).forEach(o => { const k = o.email; const c = m[k] || (m[k] = { n: o.name, e: o.email, t: o.phone, city: o.city, k: 0, v: 0, last: 0, reg: !!o.user_id }); c.k++; c.v += +o.total; c.last = Math.max(c.last, new Date(o.created_at).getTime()) });
   const q = S.cq.trim().toLowerCase();
   const list = Object.values(m).filter(c => !q || (c.n + ' ' + c.e + ' ' + c.city).toLowerCase().includes(q)).sort((a, b) => b.v - a.v);
+  const PGx = pager('clientes', list);
   return `<div class="head"><div><h1>Clientes</h1><p>${Object.keys(m).length} clientes con compras · ${Object.values(m).filter(c => c.k > 1).length} han repetido.</p></div><div class="tools"><input class="srch" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}" aria-label="Buscar cliente"></div></div>
- <div class="scroll"><table><thead><tr><th>Cliente</th><th>Contacto</th><th>Población</th><th style="text-align:right">Pedidos</th><th style="text-align:right">Gastado</th><th style="text-align:right">Último</th></tr></thead><tbody>${list.map(c => `<tr><td><b>${esc(c.n)}</b><div class="mini">${c.reg ? 'Registrado' : 'Invitado'}</div></td><td class="mini">${esc(c.e)}<br>${esc(c.t)}</td><td>${esc(c.city)}</td><td class="n">${c.k}</td><td class="n">${eur(c.v)}</td><td class="n">${fd(c.last)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay clientes con pedidos cobrados.</td></tr>'}</tbody></table></div>`
+ <div class="scroll"><table><thead><tr><th>Cliente</th><th>Contacto</th><th>Población</th><th style="text-align:right">Pedidos</th><th style="text-align:right">Gastado</th><th style="text-align:right">Último</th></tr></thead><tbody>${PGx.list.map(c => `<tr><td><b>${esc(c.n)}</b><div class="mini">${c.reg ? 'Registrado' : 'Invitado'}</div></td><td class="mini">${esc(c.e)}<br>${esc(c.t)}</td><td>${esc(c.city)}</td><td class="n">${c.k}</td><td class="n">${eur(c.v)}</td><td class="n">${fd(c.last)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay clientes con pedidos cobrados.</td></tr>'}</tbody></table></div>${PGx.html}`
 },
 usuarios() {
   const q = S.uq.trim().toLowerCase(), f = S.uf;
   const list = S.users.filter(u => (f === 'todos' || (f === 'bloq' ? u.blocked : u.role === f)) && (!q || (u.name + ' ' + u.email + ' ' + u.phone + ' ' + u.city).toLowerCase().includes(q))).sort((a, b) => a.role.localeCompare(b.role) || (a.name || '').localeCompare(b.name || ''));
   const n = k => k === 'todos' ? S.users.length : k === 'bloq' ? S.users.filter(u => u.blocked).length : S.users.filter(u => u.role === k).length;
   const stt = u => u.blocked ? '<span class="st s-incidencia">Bloqueado</span>' : u.pending ? '<span class="st s-preparando">Pendiente de primer acceso</span>' : '<span class="st s-entregado">Activo</span>';
+  const PGx = pager('usuarios', list);
   return `<div class="head"><div><h1>Usuarios</h1><p>${n('admin')} administradores y ${n('cliente')} clientes registrados${n('bloq') ? `, ${n('bloq')} bloqueados` : ''}. Cada usuario nuevo recibe un correo para crear su contraseña.</p></div><div class="tools"><input class="srch" id="uq" type="search" placeholder="Nombre, correo o teléfono" value="${esc(S.uq)}" aria-label="Buscar usuario"><button class="btn red" data-newu>Nuevo usuario</button></div></div>
  <div class="tools" style="margin-bottom:14px">${[['todos', 'Todos'], ['admin', 'Administradores'], ['cliente', 'Clientes'], ['bloq', 'Bloqueados']].map(([k, l]) => `<button class="chip" data-uf="${k}" aria-pressed="${f === k}">${l} · ${n(k)}</button>`).join('')}</div>
- <div class="scroll"><table><thead><tr><th>Usuario</th><th>Perfil</th><th>Contacto</th><th>Estado</th><th style="text-align:right">Último acceso</th><th>Acciones</th></tr></thead><tbody>${list.map(u => { const self = u.id === S.me.id; return `<tr class="${u.blocked ? 'off' : ''}"><td><b>${esc(u.name || '—')}</b>${self ? ' <span class="mini">(tú)</span>' : ''}<div class="mini">${esc(u.email)}</div></td><td>${u.role === 'admin' ? 'Administrador' : 'Cliente'}</td><td class="mini">${u.phone ? esc(u.phone) : '—'}${u.city ? '<br>' + esc(u.city) : ''}</td><td>${stt(u)}</td><td class="n">${u.last_sign_in ? fd(u.last_sign_in) : 'Nunca'}</td><td><span class="acts"><button class="btn ghost" data-edu="${u.id}">Editar</button>${self ? '' : `<button class="btn ghost" data-ublk="${u.id}">${u.blocked ? 'Desbloquear' : 'Bloquear'}</button><button class="btn del" data-udel="${u.id}">Eliminar</button>`}</span></td></tr>` }).join('') || '<tr><td colspan="6">No hay usuarios con ese filtro.</td></tr>'}</tbody></table></div>
- <h2 style="margin:26px 0 10px">Últimos correos de la tienda</h2>${S.mail.length ? `<div class="scroll"><table><tbody>${S.mail.map(m => `<tr><td class="mini">${fdt(m.created_at)}</td><td class="mini">${esc(m.to_email)}</td><td>${esc(m.subject)}</td><td>${m.ok ? '<span class="st s-entregado">Enviado</span>' : `<span class="st s-incidencia" title="${esc(m.error)}">No enviado</span>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Todavía no se ha enviado ningún correo.</div>'}
+ <div class="scroll"><table><thead><tr><th>Usuario</th><th>Perfil</th><th>Contacto</th><th>Estado</th><th style="text-align:right">Último acceso</th><th>Acciones</th></tr></thead><tbody>${PGx.list.map(u => { const self = u.id === S.me.id; return `<tr class="${u.blocked ? 'off' : ''}"><td><b>${esc(u.name || '—')}</b>${self ? ' <span class="mini">(tú)</span>' : ''}<div class="mini">${esc(u.email)}</div></td><td>${u.role === 'admin' ? 'Administrador' : 'Cliente'}</td><td class="mini">${u.phone ? esc(u.phone) : '—'}${u.city ? '<br>' + esc(u.city) : ''}</td><td>${stt(u)}</td><td class="n">${u.last_sign_in ? fd(u.last_sign_in) : 'Nunca'}</td><td><span class="acts"><button class="btn ghost" data-edu="${u.id}">Editar</button>${self ? '' : `<button class="btn ghost" data-ublk="${u.id}">${u.blocked ? 'Desbloquear' : 'Bloquear'}</button><button class="btn del" data-udel="${u.id}">Eliminar</button>`}</span></td></tr>` }).join('') || '<tr><td colspan="6">No hay usuarios con ese filtro.</td></tr>'}</tbody></table></div>${PGx.html}
  <p class="note">Un usuario bloqueado no puede iniciar sesión, pero conserva sus datos y pedidos. Eliminar borra la cuenta; sus pedidos se mantienen. Los correos de alta y de contraseña los envía el sistema de cuentas y no aparecen en esta lista.</p>`
 },
 pagos() {
@@ -399,8 +403,9 @@ cesta() {
 },
 mis() {
   const mine = [...S.orders].sort((a, b) => b.id - a.id);
+  const PGx = pager('mis', mine);
   return `<div class="head"><div><h1>Mis pedidos</h1><p>${S.me ? `Hola, ${esc(S.me.name || S.me.email)}.` : 'Compras como invitado: aquí verás los pedidos hechos desde este dispositivo. Regístrate para tenerlos siempre.'}</p></div>${S.me ? '' : '<div class="tools"><button class="btn" data-toreg>Crear cuenta</button></div>'}</div>
- <div class="list">${mine.length ? mine.map(o => `<div class="ord"><div><span class="id">LC-${o.id}</span><small>${fd(o.created_at)}</small></div><div class="hide">${stHTML(o)}</div><div class="hide">${['enviado', 'incidencia'].includes(o.status) ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') + (dOn(o) ? '<small>' + (o.status === 'incidencia' ? 'Retrasado: llega el ' : 'Llega el ') + fd(dOn(o)) + '</small>' : '') : o.status === 'entregado' ? 'Entregado' + (o.delivered_at ? '<small>' + fd(o.delivered_at) + '</small>' : '') : o.status === 'pendiente_pago' ? '<small>El pago no se completó</small>' : o.status === 'preparado' ? 'Preparado, sale pronto' : o.status === 'cancelado' ? 'Cancelado' : 'Preparando tu pedido'}</div><div class="num hide">${eur(o.total)}</div><div class="hide">${o.status === 'pendiente_pago' ? `<button class="btn red" data-pay="${o.id}">Pagar</button>` : ''}</div><button class="btn ghost" data-ord="${o.id}">Ver</button></div>`).join('') : '<div class="empty">Aún no has hecho ningún pedido.</div>'}</div>`
+ <div class="list">${mine.length ? PGx.list.map(o => `<div class="ord"><div><span class="id">LC-${o.id}</span><small>${fd(o.created_at)}</small></div><div class="hide">${stHTML(o)}</div><div class="hide">${['enviado', 'incidencia'].includes(o.status) ? esc(o.carrier) + (o.tracking || o.tracking_url ? ' · ' + trkHTML(o) : '') + (dOn(o) ? '<small>' + (o.status === 'incidencia' ? 'Retrasado: llega el ' : 'Llega el ') + fd(dOn(o)) + '</small>' : '') : o.status === 'entregado' ? 'Entregado' + (o.delivered_at ? '<small>' + fd(o.delivered_at) + '</small>' : '') : o.status === 'pendiente_pago' ? '<small>El pago no se completó</small>' : o.status === 'preparado' ? 'Preparado, sale pronto' : o.status === 'cancelado' ? 'Cancelado' : 'Preparando tu pedido'}</div><div class="num hide">${eur(o.total)}</div><div class="hide">${o.status === 'pendiente_pago' ? `<button class="btn red" data-pay="${o.id}">Pagar</button>` : ''}</div><button class="btn ghost" data-ord="${o.id}">Ver</button></div>`).join('') : '<div class="empty">Aún no has hecho ningún pedido.</div>'}</div>${PGx.html}`
 },
 mensajes() {
   const th = S.msgs;
@@ -424,13 +429,24 @@ contacto() {
  <form id="fcon" class="box" style="display:grid;gap:12px"><h2>Escríbenos</h2><label>Nombre<input class="in" id="kn" required autocomplete="name" value="${esc(S.me ? S.me.name : S.gmsg ? S.gmsg.name : '')}"></label><label>Correo electrónico<input class="in" id="ke" type="email" required autocomplete="email" value="${esc(msgKey())}" ${msgKey() ? 'readonly' : ''}></label><label>Mensaje<textarea class="in" id="km" required rows="5" style="height:auto;padding:10px 12px"></textarea></label><button class="btn red" type="submit">Enviar mensaje</button><p class="mini" style="margin:0">Recibirás una copia en tu correo y la respuesta en Mensajes.</p></form></div>`
 },
 bandeja() {
-  const ks = [...new Set(S.msgs.map(m => m.thread))].map(k => { const ms = S.msgs.filter(m => m.thread === k); return { k, n: ms[0].name, last: ms[ms.length - 1], un: ms.filter(m => m.sender === 'cliente' && !m.read).length, ms } }).sort((a, b) => b.last.id - a.last.id);
-  if (!S.mk && ks.length) S.mk = ks[0].k; const cur = ks.find(x => x.k === S.mk);
-  if (cur && cur.un) { sb.from('messages').update({ read: true }).eq('thread', cur.k).eq('sender', 'cliente').eq('read', false).then(() => { }); cur.ms.forEach(m => { if (m.sender === 'cliente') m.read = true }); DEFER = () => { $('#nav1').innerHTML = navHTML(); $('#nav2').innerHTML = navHTML() } }
-  return `<div class="head"><div><h1>Mensajes</h1><p>${ks.length} conversaciones con clientes. Cada respuesta se envía también por correo al cliente, con copia a La Corraina.</p></div></div>
- ${ks.length ? `<div class="inbox"><div class="todo">${ks.map(x => `<button data-mk="${esc(x.k)}" aria-current="${x.k === S.mk}"><span><b style="font:600 16px Barlow;min-width:0;text-align:left;display:block">${esc(x.n)}</b><span class="mini">${esc(x.last.body.slice(0, 48))}${x.last.body.length > 48 ? '…' : ''}</span></span>${x.un && x.k !== S.mk ? `<span class="unr">${x.un}</span>` : ''}</button>`).join('')}</div>
- <div class="box" style="display:grid;gap:14px">${cur ? `<div class="pyh"><h2>${esc(cur.n)}</h2><span class="mini">${esc(cur.k)}</span></div><div class="thr">${cur.ms.map(m => `<div class="bub ${m.sender === 'admin' ? 'me' : ''}">${esc(m.body)}<small>${m.sender === 'admin' ? 'La Corraina' : esc(m.name)} · ${fdt(m.created_at)}</small></div>`).join('')}</div>
- <form id="frep" style="display:grid;gap:10px"><label>Respuesta<textarea class="in" id="rt2" required rows="3" style="height:auto;padding:10px 12px"></textarea></label><button class="btn red" type="submit">Responder</button></form>` : ''}</div></div>` : '<div class="empty">Todavía no hay mensajes de clientes.</div>'}`
+  const ks = threads(), conv = S.mt !== 'mail', q = S.mq.trim().toLowerCase();
+  const inR = d => { const x = ymd(new Date(d)); return (!S.md1 || x >= S.md1) && (!S.md2 || x <= S.md2) };
+  const all = conv
+    ? ks.filter(x => (!S.mf || (S.mf === 'unread' ? x.un : S.mf === 'pend' ? x.last.sender === 'cliente' : x.last.sender === 'admin')) && inR(x.last.created_at) && (!q || (x.n + ' ' + x.k + ' ' + x.ms.map(m => m.body).join(' ')).toLowerCase().includes(q)))
+    : S.mail.filter(m => (!S.mf || (S.mf === 'ok' ? m.ok : !m.ok)) && inR(m.created_at) && (!q || (m.to_email + ' ' + m.subject + ' ' + (m.error || '')).toLowerCase().includes(q)));
+  const PGx = pager('bandeja', all), f = S.mq || S.mf || S.md1 || S.md2;
+  const unread = ks.filter(x => x.un).length, pend = ks.filter(x => x.last.sender === 'cliente').length, fail = S.mail.filter(m => !m.ok).length;
+  const opts = conv ? [['', 'Todas'], ['unread', 'Sin leer'], ['pend', 'Pendientes de responder'], ['resp', 'Respondidas']] : [['', 'Todos'], ['ok', 'Enviados'], ['err', 'No enviados']];
+  const est = x => x.un ? `<span class="st s-nuevo">${x.un} sin leer</span>` : x.last.sender === 'cliente' ? '<span class="st s-preparando">Pendiente de responder</span>' : '<span class="st s-entregado">Respondida</span>';
+  return `<div class="head"><div><h1>Mensajes ${ib('Conversaciones: los mensajes que escriben los clientes desde la app. Pulsa «Abrir» para leer la conversación y responder; la respuesta le llega también por correo. Correos enviados: registro de todos los correos que manda la tienda (confirmaciones de pedido, envíos, incidencias, invitaciones, respuestas…) y si se pudieron enviar.')}</h1><p>${ks.length} conversaciones · ${unread} sin leer · ${pend} pendiente${pend === 1 ? '' : 's'} de responder${fail ? ` · ${fail} correo${fail === 1 ? '' : 's'} sin enviar` : ''}.</p></div></div>
+ <div class="otb">${[['conv', 'Conversaciones', ks.length], ['mail', 'Correos enviados', S.mail.length]].map(([k, l, n]) => `<button class="chip" data-mt="${k}" aria-pressed="${S.mt === k || (k === 'conv' && conv)}">${l} · ${n}</button>`).join('')}</div>
+ <div class="hf box"><label class="hq">Buscar<input class="in srch" id="mq" type="search" placeholder="${conv ? 'Nombre, correo o texto del mensaje' : 'Destinatario o asunto'}" value="${esc(S.mq)}"></label>
+ <label>Estado<select class="in" id="mf">${opts.map(([k, l]) => `<option value="${k}" ${S.mf === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+ <label>Desde<input class="in" type="date" id="md1" value="${S.md1}"></label><label>Hasta<input class="in" type="date" id="md2" value="${S.md2}"></label>${f ? '<button class="btn ghost" data-mclr>Quitar filtros</button>' : ''}</div>
+ ${conv
+  ? `<div class="scroll"><table><thead><tr><th>Cliente</th><th>Último mensaje</th><th style="text-align:right">Mensajes</th><th style="text-align:right">Fecha</th><th>Estado</th><th></th></tr></thead><tbody>${PGx.list.map(x => `<tr class="${x.un ? 'unrow' : ''}"><td><b>${esc(x.n)}</b><div class="mini">${esc(x.k)}</div></td><td class="it"><span class="mini">${x.last.sender === 'admin' ? 'La Corraina: ' : ''}</span>${esc(x.last.body.slice(0, 110))}${x.last.body.length > 110 ? '…' : ''}</td><td class="n">${x.ms.length}</td><td class="n mini" style="white-space:nowrap">${fdt(x.last.created_at)}</td><td>${est(x)}</td><td><button class="btn ${x.un || x.last.sender === 'cliente' ? 'red' : 'ghost'}" data-mk="${esc(x.k)}">Abrir</button></td></tr>`).join('') || `<tr><td colspan="6">${ks.length ? 'No hay conversaciones con estos filtros.' : 'Todavía no hay mensajes de clientes.'}</td></tr>`}</tbody></table></div>`
+  : `<div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Destinatario</th><th>Asunto</th><th>Estado</th></tr></thead><tbody>${PGx.list.map(m => `<tr><td class="mini" style="white-space:nowrap">${fdt(m.created_at)}</td><td class="mini">${esc(m.to_email)}</td><td>${esc(m.subject)}</td><td>${m.ok ? '<span class="st s-entregado">Enviado</span>' : `<span class="st s-incidencia">No enviado</span><div class="mini">${esc(m.error || '')}</div>`}</td></tr>`).join('') || `<tr><td colspan="4">${S.mail.length ? 'No hay correos con estos filtros.' : 'Todavía no se ha enviado ningún correo.'}</td></tr>`}</tbody></table></div>`}
+ ${PGx.html}`
 }};
 
 const cartHTML = () => {
@@ -485,6 +501,14 @@ const info = (t, p) => dlg(`<h2>${t}</h2><p>${p}</p><div style="display:flex;jus
 const confirmDlg = (t, p, btn, attr) => dlg(`<h2>${t}</h2><p>${p}</p><div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button class="btn ghost" data-dclose>Cancelar</button><button class="btn red" ${attr}>${btn}</button></div>`);
 async function act(fnc, ok) { try { await fnc(); if (ok) toast(ok); return true } catch (e) { toast(tr(e)); return false } }
 const reload = async () => { await loadAll(); render() };
+
+// ---------- paginación (25 por página) ----------
+const PGN = 25;
+const pager = (k, all) => {
+  const pages = Math.max(1, Math.ceil(all.length / PGN)); let p = S.pg[k] || 0; if (p >= pages) p = S.pg[k] = 0;
+  const list = all.slice(p * PGN, p * PGN + PGN);
+  return { list, html: pages > 1 ? `<div class="pgr"><button class="btn ghost" data-pg="${k}" data-pgn="${p - 1}" ${p ? '' : 'disabled'}>‹ Anterior</button><span>Página <b>${p + 1}</b> de ${pages} · ${p * PGN + 1}–${p * PGN + list.length} de ${all.length}</span><button class="btn ghost" data-pg="${k}" data-pgn="${p + 1}" ${p + 1 < pages ? '' : 'disabled'}>Siguiente ›</button></div>` : '' };
+};
 
 // ---------- botones de información ----------
 const ib = t => `<button type="button" class="ib" data-tip="${esc(t)}" aria-label="Más información" title="Más información">i</button>`;
@@ -551,8 +575,18 @@ document.addEventListener('click', e => {
   const host = b.closest('label, h1, h2') || b.parentElement; host.after(t);
 }, true);
 
+// ---------- mensajes ----------
+const threads = () => [...new Set(S.msgs.map(m => m.thread))].map(k => { const ms = S.msgs.filter(m => m.thread === k); return { k, n: ms[0].name, last: ms[ms.length - 1], un: ms.filter(m => m.sender === 'cliente' && !m.read).length, ms } }).sort((a, b) => b.last.id - a.last.id);
+const threadDlg = k => {
+  const x = threads().find(t => t.k === k); if (!x) return; S.mk = k;
+  if (x.un) { sb.from('messages').update({ read: true }).eq('thread', x.k).eq('sender', 'cliente').eq('read', false).then(() => { }); x.ms.forEach(m => { if (m.sender === 'cliente') m.read = true }); render() }
+  const g = dlg(`<div class="pyh"><h2>${esc(x.n)}</h2><span class="mini">${esc(x.k)}</span></div><div class="thr" style="max-height:min(52vh,460px);overflow:auto;margin:12px 0">${x.ms.map(m => `<div class="bub ${m.sender === 'admin' ? 'me' : ''}">${esc(m.body)}<small>${m.sender === 'admin' ? 'La Corraina' : esc(m.name)} · ${fdt(m.created_at)}</small></div>`).join('')}</div>
+ <form id="frep" style="display:grid;gap:10px"><label>Respuesta<textarea class="in" id="rt2" required rows="3" style="height:auto;padding:10px 12px" placeholder="Le llegará también por correo"></textarea></label><div style="display:flex;gap:10px;justify-content:end;flex-wrap:wrap"><button type="button" class="btn ghost" data-dclose>Cerrar</button><button class="btn red" type="submit">Responder</button></div></form>`);
+  const t = g.querySelector('.thr'); if (t) t.scrollTop = t.scrollHeight;
+};
+
 // ---------- diálogos ----------
-const pedTabs = () => { const pd = S.orders.filter(paid); return { pend: pd.filter(isPend), prep: pd.filter(o => o.status === 'preparado'), todos: pd, sinpago: S.orders.filter(o => o.status === 'pendiente_pago'), canc: S.orders.filter(o => o.status === 'cancelado') } };
+const pedTabs = () => { const pd = S.orders.filter(paid); return { pend: pd.filter(isPend), prep: pd.filter(o => o.status === 'preparado'), todos: [...S.orders], sinpago: S.orders.filter(o => o.status === 'pendiente_pago'), canc: S.orders.filter(o => o.status === 'cancelado') } };
 const pedMatch = o => { const q = S.oq.trim().toLowerCase(); return (!S.oc || o.name === S.oc) && (!q || (`lc-${o.id} ${o.name} ${o.city} ${o.email} ${o.phone}`).toLowerCase().includes(q)) };
 const histList = () => {
   const om = new Map(S.orders.map(o => [o.id, o])), on = S.ho.replace(/\D/g, ''), c = S.hc.trim().toLowerCase(), q = S.hq.trim().toLowerCase();
@@ -712,7 +746,7 @@ document.addEventListener('input', e => {
     else if (id === 'ppo') { const x = num(v); D.offer_pct = D.price && x > 0 && x < D.price ? r2((1 - x / D.price) * 100) : 0; $('#ppct').value = D.offer_pct ? fx(D.offer_pct).replace(',00', '') : '' }
     if (id !== 'pimg') refreshPF(); return;
   }
-  const id = e.target.id; if (['q', 'oq', 'cq', 'aq', 'uq', 'ho', 'hc', 'hq'].includes(id)) { S[id] = e.target.value; S.hp = 0; const pos = e.target.selectionStart; render(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(pos, pos) } }
+  const id = e.target.id; if (['q', 'oq', 'cq', 'aq', 'uq', 'ho', 'hc', 'hq', 'mq'].includes(id)) { S[id] = e.target.value; S.pg[S.view] = 0; const pos = e.target.selectionStart; render(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(pos, pos) } }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
@@ -723,9 +757,9 @@ document.addEventListener('change', async e => {
   if (t.dataset.ci) { const p = prod(t.dataset.ci), v = Math.min(99, Math.max(0, parseInt(t.value) || 0)); if (v) S.cart[p.id] = v; else delete S.cart[p.id]; saveCart(); render(); return }
   if (t.dataset.sel) { const id = +t.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id); render() }
   else if ('selall' in t.dataset) { document.querySelectorAll('[data-sel]').forEach(c => { const id = +c.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id) }); render() }
-  else if (t.id === 'oc') { S.oc = t.value; render() }
+  else if (t.id === 'oc') { S.oc = t.value; S.pg[S.view] = 0; render() }
   else if (t.id === 'og') { S.og = t.checked; render() }
-  else if (['hs', 'ha', 'hd1', 'hd2'].includes(t.id)) { S[t.id] = t.value; S.hp = 0; render() }
+  else if (['hs', 'ha', 'hd1', 'hd2', 'mf', 'md1', 'md2'].includes(t.id)) { S[t.id] = t.value; S.pg[S.view] = 0; render() }
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rmi],[data-cvi]'); if (!b || !D) return; e.preventDefault(); e.stopPropagation();
@@ -765,8 +799,10 @@ document.addEventListener('click', async e => {
   // admin
   if ('newu' in d) { userForm(null); return }
   if (d.edu) { userForm(S.users.find(x => x.id === d.edu)); return }
-  if (d.uf) { S.uf = d.uf; render(); return }
-  if (d.mk) { S.mk = d.mk; render(); return }
+  if (d.uf) { S.uf = d.uf; S.pg.usuarios = 0; render(); return }
+  if (d.mk) { threadDlg(d.mk); return }
+  if (d.mt) { Object.assign(S, { mt: d.mt, mq: '', mf: '', md1: '', md2: '' }); S.pg.bandeja = 0; render(); return }
+  if ('mclr' in d) { Object.assign(S, { mq: '', mf: '', md1: '', md2: '' }); S.pg.bandeja = 0; render(); return }
   if (d.repw) { t.disabled = true; await act(() => fn('admin-users', { action: 'reset', id: d.repw }), 'Correo de contraseña enviado'); t.disabled = false; return }
   if (d.ublk) { const u = S.users.find(x => x.id === d.ublk); if (await act(() => fn('admin-users', { action: 'block', id: u.id, blocked: !u.blocked }), `${u.name || u.email}: ${u.blocked ? 'desbloqueado' : 'bloqueado'}`)) { u.blocked = !u.blocked; render() } return }
   if (d.udel) { const u = S.users.find(x => x.id === d.udel); confirmDlg(`¿Eliminar a ${esc(u.name || u.email)}?`, `Se borrará su cuenta (${esc(u.email)}) y no podrá volver a entrar. Sus pedidos se conservan. Si solo quieres impedir el acceso, mejor bloquéalo.`, 'Eliminar usuario', `data-udelok="${u.id}"`); return }
@@ -783,15 +819,15 @@ document.addEventListener('click', async e => {
   if (d.vis) { const p = prod(d.vis); if (await upd('products', p.id, { visible: !p.visible }, `${p.name} ${p.visible ? 'oculto' : 'visible'} en la tienda`)) { p.visible = !p.visible; render() } return }
   if (d.delp) { const p = prod(d.delp); confirmDlg(`¿Eliminar «${esc(p.name)}»?`, 'Dejará de aparecer en la tienda y en este listado. Los pedidos que ya lo incluyen conservan su nombre y precio. Si solo quieres retirarlo un tiempo, usa «En tienda».', 'Eliminar', `data-delok="${p.id}"`); return }
   if (d.delok) { $('#dlg').close(); const p = prod(d.delok); if (await upd('products', p.id, { deleted: true, visible: false }, p.name + ' eliminado')) { p.deleted = true; p.visible = false; render() } return }
-  if (d.ot) { S.ot = d.ot; SEL.clear(); render(); return }
+  if (d.ot) { S.ot = d.ot; S.pg.pedidos = 0; SEL.clear(); render(); return }
   if (d.oa) { actDlg(d.oa, [+d.oid]); return }
   if (d.oasel) { const ids = S.orders.filter(o => SEL.has(o.id) && FROM[d.oasel].includes(o.status)).map(o => o.id); if (ids.length) actDlg(d.oasel, ids); return }
   if (d.oedit) { editDlg(S.orders.find(x => x.id == d.oedit)); return }
-  if (d.et) { S.et = d.et; SEL.clear(); render(); return }
-  if (d.hist) { Object.assign(S, { ho: String(d.hist), hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0 }); if ($('#dlg').open) $('#dlg').close(); go('historial'); return }
-  if ('hclr' in d) { Object.assign(S, { ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '', hp: 0 }); render(); return }
+  if (d.et) { S.et = d.et; S.pg.envios = 0; SEL.clear(); render(); return }
+  if (d.hist) { Object.assign(S, { ho: String(d.hist), hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); S.pg.historial = 0; if ($('#dlg').open) $('#dlg').close(); go('historial'); return }
+  if ('hclr' in d) { Object.assign(S, { ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); S.pg.historial = 0; render(); return }
   if ('hxls' in d) { exportHist(); return }
-  if (d.hp !== undefined && S.view === 'historial') { S.hp = Math.max(0, +d.hp); render(); const t0 = document.querySelector('#view .scroll'); if (t0) t0.scrollIntoView({ block: 'start' }); return }
+  if (d.pg) { S.pg[d.pg] = Math.max(0, +d.pgn); render(); const t0 = document.querySelector('#view .scroll, #view .list, #view .inbox'); if (t0) t0.scrollIntoView({ block: 'start' }); return }
   if ('selnone' in d) { SEL.clear(); render(); return }
   if ('xls' in d) { exportXls(); return }
   if (d.dy) { S.dy = +d.dy; S.dm = ''; render(); return }
@@ -849,7 +885,7 @@ document.addEventListener('submit', async e => {
       if (!S.me && r.guest_token) { S.gmsg = { name, email, tok: r.guest_token }; ls.set('lc-gmsg', S.gmsg) }
       f.reset(); await loadClient(); render(); toast('Mensaje enviado · tienes una copia en tu correo'); return
     }
-    if (id === 'frep') { await fn('messages', { action: 'reply', thread: S.mk, body: val('#rt2') }); await reload(); toast('Respuesta enviada al cliente por correo'); return }
+    if (id === 'frep') { await fn('messages', { action: 'reply', thread: S.mk, body: val('#rt2') }); await reload(); threadDlg(S.mk); toast('Respuesta enviada al cliente por correo'); return }
     if (id === 'fact') {
       const k = f.dataset.a, ids = f.dataset.ids.split(',').map(Number), body = { action: k, ids, mail: $('#amail').checked };
       if ($('#acar')) body.carrier = $('#acar').value; if ($('#atrk')) body.tracking = val('#atrk'); if ($('#adate')) body.deliver_on = $('#adate').value; if ($('#atext')) body.text = val('#atext');

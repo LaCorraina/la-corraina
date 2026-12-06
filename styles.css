@@ -422,3 +422,5 @@ h1 .ib{width:22px;height:22px;font-size:14px;vertical-align:.35em}
 .cpl .ck[hidden]{display:none}
 .pgr{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:14px}
 .pgr .btn[disabled]{opacity:.4;cursor:default}
+.unrow td:first-child b{color:var(--red)}
+.unrow{background:color-mix(in srgb,var(--red) 6%,transparent)}
