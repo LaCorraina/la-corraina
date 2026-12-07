@@ -449,3 +449,5 @@ textarea.in{font:inherit;line-height:1.45}
 .odsum td{border-top:1px dashed var(--line);font-size:14px}
 .dsc{color:var(--olive);font-weight:600}
 .odt th,.odt td{white-space:nowrap}.odt td:first-child{white-space:normal}
+.hdlg h3{margin:16px 0 8px;font-size:15px}.hdg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 22px}.hdg dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}.hdg dt{color:var(--muted,#777)}.hdg dd{margin:0;overflow-wrap:anywhere}
+#dlg:has(.hdlg){max-width:min(980px,96vw)}

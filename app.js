@@ -331,12 +331,12 @@ historial() {
   const all = histList(), PGx = pager('historial', all), list = PGx.list, om = new Map(S.orders.map(o => [o.id, o]));
   const sts = Object.keys(STL), f = S.ho || S.hc || S.hq || S.hs || S.ha || S.hd1 || S.hd2;
   return `<div class="head"><div><h1>Historial ${ib('Cada cambio de un pedido queda anotado aquí: quién lo hizo (administrador, el cliente o el sistema de forma automática), de qué estado a cuál pasó, el detalle y si se envió correo al cliente. Filtra por pedido, cliente, estado, tipo o fechas y exporta el resultado a Excel.')}</h1><p>${all.length.toLocaleString('es-ES')} movimiento${all.length === 1 ? '' : 's'}${f ? ' con estos filtros' : ''}.</p></div><div class="tools"><button class="btn" data-hxls>Exportar a Excel</button></div></div>
- <div class="hf box"><label>Nº pedido<input class="in" id="ho" inputmode="numeric" placeholder="1050" value="${esc(S.ho)}"></label><label>Cliente<input class="in" id="hc" placeholder="Nombre o correo" value="${esc(S.hc)}"></label>
+ <div class="hf box"><label>Nº pedido o de envío<input class="in" id="ho" placeholder="1050 o nº de seguimiento" value="${esc(S.ho)}"></label><label>Cliente<input class="in" id="hc" placeholder="Nombre, correo, teléfono o NIF" value="${esc(S.hc)}"></label>
  <label>Estado<select class="in" id="hs"><option value="">Todos</option>${sts.map(k => `<option value="${k}" ${S.hs === k ? 'selected' : ''}>${STL[k]}</option>`).join('')}</select></label>
  <label>Hecho por<select class="in" id="ha"><option value="">Todos</option>${Object.entries(ACT).map(([k, l]) => `<option value="${k}" ${S.ha === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
  <label>Desde<input class="in" type="date" id="hd1" value="${S.hd1}"></label><label>Hasta<input class="in" type="date" id="hd2" value="${S.hd2}"></label>
- <label class="hq">Buscar<input class="in srch" id="hq" type="search" placeholder="Texto del detalle, transportista, incidencia…" value="${esc(S.hq)}"></label>${f ? '<button class="btn ghost" data-hclr>Quitar filtros</button>' : ''}</div>
- <div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Pedido</th><th>Cliente</th><th>Cambio</th><th style="text-align:right">Importe y descuento</th><th>Detalle</th><th>Hecho por</th><th>Correo</th></tr></thead><tbody>${list.map(e => { const o = om.get(e.order_id) || {}; return `<tr><td class="mini" style="white-space:nowrap">${fdt(e.at)}</td><td><b>LC-${e.order_id}</b><div><button class="lnk" data-hist="${e.order_id}">Ver historial</button></div></td><td>${esc(o.name || '')}<div class="mini">${esc(o.city || '')}</div></td><td>${e.from_status ? `<span class="mini">${STL[e.from_status] || e.from_status} →</span><br>` : ''}${e.to_status ? `<span class="st s-${STC[e.to_status]}">${STL[e.to_status]}</span>` : ''}</td><td class="n">${o.id ? `<b>${eur(o.total)}</b>${discHTML(o)}<div class="mini">${buyerType(o)}</div>` : ''}</td><td class="it">${esc(e.detail)}</td><td>${ACT[e.actor] || e.actor}<div class="mini">${esc(e.actor_name)}</div></td><td>${e.mailed ? '<span title="Correo enviado al cliente">✉ Sí</span>' : '<span class="mini">No</span>'}</td></tr>` }).join('') || '<tr><td colspan="8">No hay movimientos con estos filtros.</td></tr>'}</tbody></table></div>
+ <label class="hq">Buscar<input class="in srch" id="hq" type="search" placeholder="Cualquier dato: detalle, artículo, población, transportista, incidencia…" value="${esc(S.hq)}"></label>${f ? '<button class="btn ghost" data-hclr>Quitar filtros</button>' : ''}</div>
+ <div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Pedido</th><th>Cliente</th><th>Cambio</th><th style="text-align:right">Importe y descuento</th><th>Detalle</th><th>Hecho por</th><th>Correo</th></tr></thead><tbody>${list.map(e => { const o = om.get(e.order_id) || {}; return `<tr><td class="mini" style="white-space:nowrap">${fdt(e.at)}</td><td><b>LC-${e.order_id}</b><div><button class="lnk" data-hdet="${e.order_id}">Ver historial</button></div></td><td>${esc(o.name || '')}<div class="mini">${esc(o.city || '')}</div></td><td>${e.from_status ? `<span class="mini">${STL[e.from_status] || e.from_status} →</span><br>` : ''}${e.to_status ? `<span class="st s-${STC[e.to_status]}">${STL[e.to_status]}</span>` : ''}</td><td class="n">${o.id ? `<b>${eur(o.total)}</b>${discHTML(o)}<div class="mini">${buyerType(o)}</div>` : ''}</td><td class="it">${esc(e.detail)}</td><td>${ACT[e.actor] || e.actor}<div class="mini">${esc(e.actor_name)}</div></td><td>${e.mailed ? '<span title="Correo enviado al cliente">✉ Sí</span>' : '<span class="mini">No</span>'}</td></tr>` }).join('') || '<tr><td colspan="8">No hay movimientos con estos filtros.</td></tr>'}</tbody></table></div>
  ${PGx.html}`
 },
 articulos() {
@@ -578,7 +578,7 @@ const TIPS = {
   enot: 'Indicaciones del cliente para el reparto o notas internas del pedido.',
   emsg: 'Texto opcional que se añade al correo para el cliente y queda en el historial.',
   ha: 'Administrador: cambios hechos a mano. Automático: el pago confirmado y la entrega automática. Cliente: la creación del pedido.',
-  hq: 'Busca en el detalle: transportista, nº de seguimiento, texto de la incidencia, etc.',
+  hq: 'Busca en cualquier dato del movimiento y de su pedido: detalle, artículos, población, teléfono, transportista, nº de seguimiento, referencia de pago, incidencia…',
   fnif: 'Rellénalo solo si necesitas factura a nombre de una empresa o autónomo.',
   fno: 'Cualquier indicación útil para el repartidor: portal, horario, a quién dejarlo…',
 };
@@ -616,10 +616,10 @@ const threadDlg = k => {
 const pedTabs = () => { const pd = S.orders.filter(paid); return { pend: pd.filter(isPend), prep: pd.filter(o => o.status === 'preparado'), todos: [...S.orders], sinpago: S.orders.filter(o => o.status === 'pendiente_pago'), canc: S.orders.filter(o => o.status === 'cancelado') } };
 const pedMatch = o => { const q = S.oq.trim().toLowerCase(); return (!S.oc || o.name === S.oc) && (!q || (`lc-${o.id} ${o.name} ${o.city} ${o.email} ${o.phone}`).toLowerCase().includes(q)) };
 const histList = () => {
-  const om = new Map(S.orders.map(o => [o.id, o])), on = S.ho.replace(/\D/g, ''), c = S.hc.trim().toLowerCase(), q = S.hq.trim().toLowerCase();
+  const om = new Map(S.orders.map(o => [o.id, o])), hn = S.ho.trim().toLowerCase().replace(/\s+/g, ''), on = /^(lc-?)?\d+$/.test(hn) ? hn.replace(/\D/g, '') : '', c = S.hc.trim().toLowerCase(), q = S.hq.trim().toLowerCase();
   return S.events.filter(e => { const o = om.get(e.order_id) || {}, d = ymd(new Date(e.at));
-    return (!on || String(e.order_id).includes(on)) && (!c || ((o.name || '') + ' ' + (o.email || '')).toLowerCase().includes(c)) && (!S.hs || e.to_status === S.hs) && (!S.ha || e.actor === S.ha)
-      && (!S.hd1 || d >= S.hd1) && (!S.hd2 || d <= S.hd2) && (!q || `${e.detail} ${e.actor_name} ${STL[e.from_status] || ''} ${STL[e.to_status] || ''}`.toLowerCase().includes(q)) });
+    return (!hn || (on && String(e.order_id).includes(on)) || ((o.tracking || '') + ' ' + (o.tracking_url || '')).toLowerCase().replace(/\s+/g, '').includes(hn)) && (!c || `${o.name || ''} ${o.email || ''} ${o.phone || ''} ${o.company || ''} ${o.nif || ''}`.toLowerCase().includes(c)) && (!S.hs || e.to_status === S.hs) && (!S.ha || e.actor === S.ha)
+      && (!S.hd1 || d >= S.hd1) && (!S.hd2 || d <= S.hd2) && (!q || `${e.detail} ${e.actor_name} ${STL[e.from_status] || ''} ${STL[e.to_status] || ''} LC-${e.order_id} ${o.name || ''} ${o.email || ''} ${o.phone || ''} ${o.city || ''} ${o.province || ''} ${o.carrier || ''} ${o.tracking || ''} ${o.incident || ''} ${o.pay_method || ''} ${o.pay_ref || ''} ${itemsTxt(o)}`.toLowerCase().includes(q)) });
 };
 const in2 = d => ymd(new Date(Date.now() + d * 864e5));
 const actDlg = (k, ids) => {
@@ -728,12 +728,25 @@ const loadXLSX = async () => {
   if (!window.XLSX) { await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s) }).catch(() => { }) }
   if (!window.XLSX) toast('No se pudo cargar el generador de Excel'); return !!window.XLSX;
 };
+const xd = v => v ? new Date(v) : '';
+const orderRow = o => ({ 'Nº pedido': 'LC-' + o.id, 'Fecha': xd(o.created_at), 'Cliente': o.name, 'Email': o.email, 'Teléfono': o.phone, 'Dirección': o.address, 'CP': o.cp, 'Población': o.city, 'Provincia': o.province, 'Artículos': itemsTxt(o), 'Unidades': units(o), 'Importe (€)': +o.total, 'Tipo de cliente': buyerType(o), 'Precio web (€)': odisc(o).web, 'Descuento (%)': r2(odisc(o).pct), 'Descuento (€)': odisc(o).d, 'Envío (€)': +o.ship_cost, 'Forma de pago': o.pay_method, 'Estado': STL[o.status], 'Transportista': o.carrier || '', 'Nº seguimiento': o.tracking || '', 'Fecha envío': xd(o.sent_at), 'Entrega prevista': xd(dOn(o)), 'Notas reparto': o.notes || '', 'NIF': o.nif || '', 'Razón social': o.company || '', 'Enlace de seguimiento': o.tracking_url || '', 'Incidencia': o.incident || '', 'Preparado': xd(o.prepared_at), 'Entregado': xd(o.delivered_at) });
+const orderRowX = o => ({ ...orderRow(o), 'Subtotal (€)': +o.subtotal, 'Cobrado': xd(o.paid_at), 'Ref. pago': o.pay_ref || '', 'Fecha incidencia': xd(o.incident_at), 'Cancelado': xd(o.cancelled_at), 'Registro': o.user_id ? 'Cliente registrado' : 'Invitado', 'Movimientos': S.events.filter(e => e.order_id === o.id).length });
+const itemRows = os => os.flatMap(o => items(o).map(i => { const l = lpr(i), u = +i.unit_price; return { 'Nº pedido': 'LC-' + o.id, 'Fecha pedido': xd(o.created_at), 'Cliente': o.name, 'Tipo de cliente': buyerType(o), 'Artículo': i.name, 'Unidades': i.qty, 'Precio web (€)': r2(l), 'Descuento (%)': l > 0 ? r2((l - u) / l * 100) : 0, 'Precio final (€)': u, 'Importe (€)': r2(u * i.qty), 'Ahorro (€)': r2((l - u) * i.qty), 'Estado del pedido': STL[o.status] } }));
+const evRow = (e, o = {}) => ({ 'Fecha y hora': new Date(e.at), 'Nº pedido': 'LC-' + e.order_id, 'Cliente': o.name || '', 'Email': o.email || '', 'Población': o.city || '', 'Tipo de cliente': o.id ? buyerType(o) : '', 'Importe pedido (€)': o.id ? +o.total : '', 'Descuento (%)': o.id ? r2(odisc(o).pct) : '', 'Transportista': o.carrier || '', 'Nº seguimiento': o.tracking || '', 'Estado anterior': STL[e.from_status] || '', 'Estado nuevo': STL[e.to_status] || '', 'Detalle': e.detail, 'Hecho por': ACT[e.actor] || e.actor, 'Nombre': e.actor_name, 'Correo al cliente': e.mailed ? 'Sí' : 'No' });
+const xSheet = (wb, rows, name, hasTime) => {
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ '': 'Sin datos' }], { cellDates: true }), hd = Object.keys(rows[0] || {});
+  ws['!cols'] = hd.map(h => ({ wch: Math.min(60, Math.max(10, h.length + 2, ...rows.slice(0, 200).map(x => x[h] instanceof Date ? 16 : String(x[h] ?? '').length + 1))) }));
+  const rg = XLSX.utils.decode_range(ws['!ref']);
+  for (let rr = 1; rr <= rg.e.r; rr++) hd.forEach((h, c) => { const cell = ws[XLSX.utils.encode_cell({ r: rr, c })]; if (!cell) return; if (cell.t === 'd') cell.z = hasTime ? 'dd/mm/yyyy hh:mm' : 'dd/mm/yyyy'; else if (cell.t === 'n' && h.includes('(€)')) cell.z = '#,##0.00 "€"' });
+  if (rows.length) ws['!autofilter'] = { ref: ws['!ref'] };
+  XLSX.utils.book_append_sheet(wb, ws, name);
+};
+const orderMails = o => (S.mail || []).filter(m => new RegExp('LC-' + o.id + '(?!\\d)').test(m.subject || ''));
 const exportXls = async () => {
   if (!await loadXLSX()) return;
   let os = SEL.size ? S.orders.filter(o => SEL.has(o.id)) : (pedTabs()[S.ot] || []).filter(pedMatch);
   os = [...os].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id); if (!os.length) { toast('No hay pedidos que exportar'); return }
-  const dt = v => v ? new Date(v) : '';
-  const rows = os.map(o => ({ 'Nº pedido': 'LC-' + o.id, 'Fecha': dt(o.created_at), 'Cliente': o.name, 'Email': o.email, 'Teléfono': o.phone, 'Dirección': o.address, 'CP': o.cp, 'Población': o.city, 'Provincia': o.province, 'Artículos': itemsTxt(o), 'Unidades': units(o), 'Importe (€)': +o.total, 'Tipo de cliente': buyerType(o), 'Precio web (€)': odisc(o).web, 'Descuento (%)': r2(odisc(o).pct), 'Descuento (€)': odisc(o).d, 'Envío (€)': +o.ship_cost, 'Forma de pago': o.pay_method, 'Estado': STL[o.status], 'Transportista': o.carrier || '', 'Nº seguimiento': o.tracking || '', 'Fecha envío': dt(o.sent_at), 'Entrega prevista': dt(dOn(o)), 'Notas reparto': o.notes || '', 'NIF': o.nif || '', 'Razón social': o.company || '', 'Enlace de seguimiento': o.tracking_url || '', 'Incidencia': o.incident || '', 'Preparado': dt(o.prepared_at), 'Entregado': dt(o.delivered_at) }));
+  const rows = os.map(o => ({ ...orderRow(o) }));
   const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true });
   ws['!cols'] = [10, 11, 24, 28, 13, 26, 7, 16, 14, 44, 9, 11, 14, 13, 12, 13, 9, 13, 22, 15, 16, 11, 14, 30, 12, 20, 40, 36, 11, 11].map(w => ({ wch: w }));
   const rg = XLSX.utils.decode_range(ws['!ref']); for (let r = 1; r <= rg.e.r; r++) { for (const c of [1, 21, 22, 28, 29]) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'd') cell.z = 'dd/mm/yyyy' } for (const c of [11, 13, 15, 16]) { const im = ws[XLSX.utils.encode_cell({ r, c })]; if (im) im.z = '#,##0.00 "€"' } }
@@ -745,13 +758,44 @@ const exportXls = async () => {
 const exportHist = async () => {
   const evs = histList(); if (!evs.length) { toast('No hay movimientos que exportar'); return }
   if (!await loadXLSX()) return;
-  const om = new Map(S.orders.map(o => [o.id, o]));
-  const rows = evs.map(e => { const o = om.get(e.order_id) || {}; return { 'Fecha y hora': new Date(e.at), 'Nº pedido': 'LC-' + e.order_id, 'Cliente': o.name || '', 'Email': o.email || '', 'Población': o.city || '', 'Estado anterior': STL[e.from_status] || '', 'Estado nuevo': STL[e.to_status] || '', 'Detalle': e.detail, 'Hecho por': ACT[e.actor] || e.actor, 'Nombre': e.actor_name, 'Correo al cliente': e.mailed ? 'Sí' : 'No' } });
-  const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true });
-  ws['!cols'] = [17, 10, 24, 28, 16, 22, 22, 60, 14, 20, 10].map(w => ({ wch: w }));
-  const rg = XLSX.utils.decode_range(ws['!ref']); for (let r = 1; r <= rg.e.r; r++) { const cell = ws[XLSX.utils.encode_cell({ r, c: 0 })]; if (cell && cell.t === 'd') cell.z = 'dd/mm/yyyy hh:mm' }
-  ws['!autofilter'] = { ref: ws['!ref'] }; XLSX.utils.book_append_sheet(wb, ws, 'Historial');
-  XLSX.writeFile(wb, `historial-pedidos-${ymd(new Date())}.xlsx`, { cellDates: true }); toast(evs.length + ' movimientos exportados');
+  const om = new Map(S.orders.map(o => [o.id, o])), ids = [...new Set(evs.map(e => e.order_id))], os = ids.map(id => om.get(id)).filter(Boolean).sort((x, y) => x.id - y.id);
+  const wb = XLSX.utils.book_new();
+  xSheet(wb, evs.map(e => evRow(e, om.get(e.order_id))), 'Movimientos', true);
+  xSheet(wb, os.map(orderRowX), 'Pedidos', false);
+  xSheet(wb, itemRows(os), 'Artículos', false);
+  const ml = os.flatMap(o => orderMails(o).map(m => ({ 'Nº pedido': 'LC-' + o.id, 'Fecha y hora': new Date(m.created_at), 'Destinatario': m.to_email, 'Asunto': m.subject, 'Estado': m.ok ? 'Enviado' : 'Error', 'Error': m.error || '' })));
+  xSheet(wb, ml, 'Correos', true);
+  const fl = [['Nº pedido o de envío', S.ho], ['Cliente', S.hc], ['Estado', STL[S.hs] || ''], ['Hecho por', ACT[S.ha] || ''], ['Desde', S.hd1], ['Hasta', S.hd2], ['Buscar', S.hq]].filter(x => x[1]);
+  xSheet(wb, [{ 'Dato': 'Exportado', 'Valor': new Date().toLocaleString('es-ES') }, { 'Dato': 'Movimientos', 'Valor': evs.length }, { 'Dato': 'Pedidos distintos', 'Valor': os.length }, ...(fl.length ? fl.map(([k, v]) => ({ 'Dato': 'Filtro · ' + k, 'Valor': v })) : [{ 'Dato': 'Filtros', 'Valor': 'Ninguno (todo el historial)' }])], 'Filtros', false);
+  XLSX.writeFile(wb, `historial-pedidos-${ymd(new Date())}.xlsx`, { cellDates: true }); toast(`${evs.length} movimientos de ${os.length} pedidos exportados`);
+};
+// Un solo movimiento / pedido, completo
+const exportOne = async id => {
+  const o = S.orders.find(x => x.id === id); if (!o) { toast('No se encuentra el pedido LC-' + id); return }
+  if (!await loadXLSX()) return;
+  const evs = S.events.filter(e => e.order_id === id).sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : x.id - y.id), wb = XLSX.utils.book_new();
+  xSheet(wb, Object.entries(orderRowX(o)).map(([k, v]) => ({ 'Campo': k, 'Valor': v })), 'Pedido', true);
+  xSheet(wb, itemRows([o]), 'Artículos', false);
+  xSheet(wb, evs.map(e => evRow(e, o)), 'Movimientos', true);
+  xSheet(wb, orderMails(o).map(m => ({ 'Fecha y hora': new Date(m.created_at), 'Destinatario': m.to_email, 'Asunto': m.subject, 'Estado': m.ok ? 'Enviado' : 'Error', 'Error': m.error || '' })), 'Correos', true);
+  XLSX.writeFile(wb, `pedido-LC-${id}-${ymd(new Date())}.xlsx`, { cellDates: true }); toast('Pedido LC-' + id + ' exportado');
+};
+const histDlg = id => {
+  const o = S.orders.find(x => x.id === id); if (!o) { toast('No se encuentra el pedido LC-' + id); return }
+  const evs = S.events.filter(e => e.order_id === id).sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : x.id - y.id), x = odisc(o), mls = orderMails(o);
+  const fd = v => v ? new Date(v).toLocaleString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const row = (k, v) => `<dt>${k}</dt><dd>${v || '—'}</dd>`;
+  dlg(`<div class="hdlg"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2>Historial del pedido LC-${o.id}</h2><div class="mini">Creado el ${fd(o.created_at)} · ${evs.length} movimiento${evs.length === 1 ? '' : 's'}</div></div>${stHTML(o)}</div>
+  <div class="hdg">
+   <section><h3>Cliente</h3><dl>${row('Nombre', esc(o.name))}${row('Tipo', buyerType(o))}${row('Registro', o.user_id ? 'Cliente registrado' : 'Invitado')}${row('Correo', esc(o.email))}${row('Teléfono', esc(o.phone))}${row('NIF', esc(o.nif))}${row('Razón social', esc(o.company))}</dl></section>
+   <section><h3>Entrega</h3><dl>${row('Dirección', esc(o.address))}${row('Población', `${esc(o.cp)} ${esc(o.city)}`)}${row('Provincia', esc(o.province))}${row('Indicaciones', esc(o.notes))}</dl></section>
+   <section><h3>Pago</h3><dl>${row('Forma de pago', esc(o.pay_method))}${row('Cobrado', o.paid_at ? fd(o.paid_at) : '<b style="color:var(--red)">Pendiente</b>')}${row('Referencia', esc(o.pay_ref))}${row('Precio web', eur(x.web))}${row('Descuento', x.d > 0 ? `${pctTxt(x.pct)} (−${eur(x.d)})` : 'Sin descuento')}${row('Subtotal', eur(x.fin))}${row('Envío', +o.ship_cost ? eur(o.ship_cost) : 'Gratis')}${row('Total', '<b>' + eur(o.total) + '</b>')}</dl></section>
+   <section><h3>Transporte</h3><dl>${row('Transportista', esc(o.carrier))}${row('Nº de envío', o.tracking || o.tracking_url ? trkHTML(o) : '')}${row('Preparado', o.prepared_at && fd(o.prepared_at))}${row('Enviado', o.sent_at && fd(o.sent_at))}${row('Entrega prevista', dOn(o) && fd(dOn(o)))}${row('Entregado', o.delivered_at && fd(o.delivered_at))}${o.incident ? row('Incidencia', `<b style="color:var(--red)">${esc(o.incident)}</b>${o.incident_at ? ' · ' + fd(o.incident_at) : ''}`) : ''}${o.cancelled_at ? row('Cancelado', fd(o.cancelled_at)) : ''}</dl></section>
+  </div>
+  <h3>Artículos</h3><div class="scroll"><table class="odt"><thead><tr><th>Producto</th><th style="text-align:right">Uds.</th><th style="text-align:right">Precio web</th><th style="text-align:right">Dto.</th><th style="text-align:right">Precio final</th><th style="text-align:right">Importe</th></tr></thead><tbody>${items(o).map(i => { const l = lpr(i), u = +i.unit_price, p = l > 0 ? (l - u) / l * 100 : 0; return `<tr><td>${esc(i.name)}</td><td class="n">${i.qty}</td><td class="n">${eur(l)}</td><td class="n">${p > 0.05 ? pctTxt(p) : '—'}</td><td class="n">${eur(u)}</td><td class="n">${eur(u * i.qty)}</td></tr>` }).join('')}<tr class="odsum"><td colspan="5">Envío</td><td class="n">${+o.ship_cost ? eur(o.ship_cost) : 'Gratis'}</td></tr><tr><td colspan="5"><b>Total</b></td><td class="n"><b>${eur(o.total)}</b></td></tr></tbody></table></div>
+  <h3>Movimientos</h3><div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Cambio</th><th>Detalle</th><th>Hecho por</th><th>Correo</th></tr></thead><tbody>${evs.map(e => `<tr><td class="mini" style="white-space:nowrap">${fd(e.at)}</td><td>${e.from_status ? `<span class="mini">${STL[e.from_status] || e.from_status} →</span><br>` : ''}${e.to_status ? `<span class="st s-${STC[e.to_status]}">${STL[e.to_status]}</span>` : ''}</td><td class="it">${esc(e.detail)}</td><td>${ACT[e.actor] || e.actor}<div class="mini">${esc(e.actor_name)}</div></td><td>${e.mailed ? '✉ Sí' : '<span class="mini">No</span>'}</td></tr>`).join('') || '<tr><td colspan="5">Sin movimientos registrados.</td></tr>'}</tbody></table></div>
+  ${mls.length ? `<h3>Correos enviados sobre este pedido</h3><div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Destinatario</th><th>Asunto</th><th>Estado</th></tr></thead><tbody>${mls.map(m => `<tr><td class="mini" style="white-space:nowrap">${fd(m.created_at)}</td><td>${esc(m.to_email)}</td><td>${esc(m.subject)}</td><td>${m.ok ? 'Enviado' : `<b style="color:var(--red)">Error</b><div class="mini">${esc(m.error || '')}</div>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:end;margin-top:14px"><button class="btn red" data-hxone="${o.id}">Exportar a Excel</button><button class="btn ghost" data-hdord="${o.id}">Ver pedido</button><button class="btn ghost" data-dclose>Cerrar</button></div></div>`);
 };
 
 // ---------- pago ----------
@@ -877,9 +921,12 @@ document.addEventListener('click', async e => {
   if (d.oasel) { const ids = S.orders.filter(o => SEL.has(o.id) && FROM[d.oasel].includes(o.status)).map(o => o.id); if (ids.length) actDlg(d.oasel, ids); return }
   if (d.oedit) { editDlg(S.orders.find(x => x.id == d.oedit)); return }
   if (d.et) { S.et = d.et; S.pg.envios = 0; SEL.clear(); render(); return }
+  if (d.hdord) { ordDlg(S.orders.find(x => x.id == d.hdord)); return }
   if (d.hist) { Object.assign(S, { ho: String(d.hist), hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); S.pg.historial = 0; if ($('#dlg').open) $('#dlg').close(); go('historial'); return }
   if ('hclr' in d) { Object.assign(S, { ho: '', hc: '', hq: '', hs: '', ha: '', hd1: '', hd2: '' }); S.pg.historial = 0; render(); return }
   if ('hxls' in d) { exportHist(); return }
+  if (d.hdet) { histDlg(+d.hdet); return }
+  if (d.hxone) { exportOne(+d.hxone); return }
   if (d.pg) { S.pg[d.pg] = Math.max(0, +d.pgn); render(); const t0 = document.querySelector('#view .scroll, #view .list, #view .inbox'); if (t0) t0.scrollIntoView({ block: 'start' }); return }
   if ('selnone' in d) { SEL.clear(); render(); return }
   if ('xls' in d) { exportXls(); return }
