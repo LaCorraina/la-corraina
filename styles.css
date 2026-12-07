@@ -446,3 +446,6 @@ textarea.in{font:inherit;line-height:1.45}
 .dpi .in{width:74px;height:34px;padding:0 8px;text-align:right}
 .dsta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px}
 .dtag{display:block;font:600 11px Poppins;color:var(--olive);letter-spacing:.02em}
+.odsum td{border-top:1px dashed var(--line);font-size:14px}
+.dsc{color:var(--olive);font-weight:600}
+.odt th,.odt td{white-space:nowrap}.odt td:first-child{white-space:normal}
