@@ -451,3 +451,7 @@ textarea.in{font:inherit;line-height:1.45}
 .odt th,.odt td{white-space:nowrap}.odt td:first-child{white-space:normal}
 .hdlg h3{margin:16px 0 8px;font-size:15px}.hdg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 22px}.hdg dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}.hdg dt{color:var(--muted,#777)}.hdg dd{margin:0;overflow-wrap:anywhere}
 #dlg:has(.hdlg){max-width:min(980px,96vw)}
+.pst{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.pst li{display:flex;gap:10px;align-items:baseline;font-size:14px}.pst li>b{width:16px;flex:none;text-align:center}.pst li.ok>b{color:var(--olive)}.pst li.no>b{color:var(--red)}.pst li.opt>b{color:var(--muted,#888)}.pst li span .mini{display:block}
+.pst-sum{margin:0;padding:8px 12px;border-radius:8px;font-size:14px}.pst-sum.ok{background:#eef2dc}.pst-sum.no{background:#f8e4e0}
+.pmode{display:flex;gap:8px;align-items:center;font-size:14px}.pmode .in{width:auto}
+code.cpl{font-size:12px;word-break:break-all}

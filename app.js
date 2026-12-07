@@ -68,6 +68,27 @@ const odisc = o => { const its = items(o), web = r2(its.reduce((s, i) => s + lpr
 const pctTxt = x => (Math.round(x * 10) / 10).toLocaleString('es-ES') + ' %';
 const buyerType = o => { const u = (S.users || []).find(x => o.user_id && x.id === o.user_id); return u && u.role === 'distribuidor' ? 'Distribuidor' : 'Cliente final' };
 const discHTML = o => { const x = odisc(o); return (x.d > 0 ? `<div class="mini dsc">Precio web ${eur(x.web)} · dto. ${pctTxt(x.pct)} (−${eur(x.d)})</div>` : '<div class="mini">Sin descuento</div>') + `<div class="mini">${+o.ship_cost ? 'Envío ' + eur(o.ship_cost) : 'Envío gratis'}</div>` };
+const SECRETS_URL = 'https://supabase.com/dashboard/project/mfvztzdodkzcvujwpxkn/functions/secrets';
+const payReady = (st, mode) => !!(st && st.fuc && (mode === 'real' ? st.key : (st.keyTest || st.key)));
+const loadPst = async () => { try { S.pst = await fn('pay-start', { action: 'status' }) } catch (e) { S.pst = { error: tr(e) } } if (S.view === 'pagos') render() };
+const pstHTML = () => {
+  const st = S.pst, mode = S.set.pay_mode === 'real' ? 'real' : 'pruebas';
+  if (!st) return '<p class="mini">Comprobando la configuración de Redsys…</p>';
+  if (st.error) return `<p class="err">No se pudo comprobar la configuración: ${esc(st.error)}</p>`;
+  const it = (ok, t, d, opt) => `<li class="${ok ? 'ok' : opt ? 'opt' : 'no'}"><b>${ok ? '✓' : opt ? '·' : '✗'}</b><span>${t}${d ? `<span class="mini">${d}</span>` : ''}</span></li>`;
+  const ready = payReady(st, mode), on = [S.set.card_on && 'el pago con tarjeta', S.set.bizum_on && 'el pago con Bizum'].filter(Boolean);
+  return `<p class="pst-sum ${ready ? 'ok' : 'no'}">${ready ? `Lista para cobrar en modo <b>${mode}</b>.` : on.length ? `<b>Atención:</b> ${on.join(' y ').replace(/^el/, 'El')} ${on.length > 1 ? 'están activados' : 'está activado'} pero faltan los datos de Redsys. Los clientes pueden hacer el pedido, pero al pagar verán «El pago online aún no está configurado» y el pedido quedará pendiente de pago. ${on.length > 1 ? 'Desactívalos' : 'Desactívalo'} hasta tener los datos del banco.` : `Falta configuración para el modo <b>${mode}</b>: no se pueden activar los pagos todavía.`}</p>
+  <ul class="pst">
+   ${it(st.fuc && st.fucOk, 'Nº de comercio (REDSYS_FUC)', st.fuc ? (st.fucOk ? 'Guardado · termina en ' + esc(st.fucEnd) : 'Guardado, pero no tiene 9 cifras: revísalo') : 'Lo da el banco: 9 cifras')}
+   ${it(true, 'Terminal (REDSYS_TERMINAL): ' + esc(st.terminal), 'Si el banco no indica otro, es el 1')}
+   ${it(st.key, 'Clave del entorno real (REDSYS_KEY)', st.key ? 'Guardada' : 'Clave secreta SHA-256 que da el banco')}
+   ${it(st.keyTest, 'Clave de pruebas (REDSYS_KEY_TEST)', st.keyTest ? 'Guardada' : 'Opcional: solo si el banco da una clave distinta para pruebas', true)}
+   ${it(!!st.bizumTerminal, 'Bizum en terminal propio (REDSYS_BIZUM_TERMINAL)', st.bizumTerminal ? 'Terminal ' + esc(st.bizumTerminal) + (st.bizumKey ? ' con clave propia (REDSYS_BIZUM_KEY)' : ' con la misma clave') : 'Opcional: solo si el banco da un terminal aparte para Bizum. Si no, Bizum usa el de la tarjeta', true)}
+   ${it(st.smtp, 'Correo de la tienda', st.smtp ? 'Configurado: el cliente recibe la confirmación del pago' : 'Sin configurar: los pagos funcionan pero no llegan correos')}
+  </ul>
+  <p class="mini" style="margin:8px 0 0">Los datos se guardan en <a href="${SECRETS_URL}" target="_blank" rel="noopener">Supabase → Edge Functions → Secrets</a> con esos nombres exactos. Al guardarlos, pulsa <button type="button" class="lnk" data-pstre>Comprobar de nuevo</button>.</p>
+  <p class="mini" style="margin:6px 0 0">Dirección de notificación online (para el banco o el panel de Redsys): <code class="cpl">${esc(st.notifyUrl)}</code> <button type="button" class="lnk" data-cpy="${esc(st.notifyUrl)}">Copiar</button></p>`;
+};
 const catNames = p => pcats(p).map(catName).filter(Boolean).join(', ');
 const LOGO = '<svg class="ph" viewBox="0 0 300 240" style="padding:14%;color:var(--ink)" aria-hidden="true"><use href="#logo"/></svg>';
 const pic = p => p.images && p.images.length ? `<img class="ph" src="${esc(p.images[0])}" alt="" loading="lazy">` : LOGO;
@@ -384,14 +405,15 @@ usuarios() {
  <p class="note">Un usuario bloqueado no puede iniciar sesión, pero conserva sus datos y pedidos. Eliminar borra la cuenta; sus pedidos se mantienen. Los correos de alta y de contraseña los envía el sistema de cuentas y no aparecen en esta lista.</p>`
 },
 pagos() {
-  const s = S.set;
+  const s = S.set; if (S.pst === undefined) { S.pst = null; loadPst() }
   const en = [s.card_on && 'tarjeta', s.bizum_on && 'Bizum'].filter(Boolean);
   return `<div class="head"><div><h1>Pagos y envío</h1><p>${en.length ? `El cliente puede pagar con ${en.join(' y ')}.` : 'Ningún método activo: la tienda no puede cobrar pedidos.'} Pasarela: Redsys, en modo <b>${s.pay_mode === 'real' ? 'real' : 'pruebas (no se cobra)'}</b>.</p></div></div>
  <form id="fpay" class="two">
+ <div class="box" style="grid-column:1/-1"><div class="pyh"><h2>Pasarela Redsys</h2><label class="pmode">Modo<select class="in" id="pmode"><option value="pruebas" ${S.set.pay_mode !== 'real' ? 'selected' : ''}>Pruebas (no se cobra)</option><option value="real" ${S.set.pay_mode === 'real' ? 'selected' : ''}>Real (se cobra)</option></select></label></div>${pstHTML()}</div>
  <div class="box ${s.card_on ? '' : 'off'}"><div class="pyh"><h2><span class="logo-m" style="background:#1a1f71">VISA</span> <span class="logo-m" style="background:#eb001b">MC</span> Tarjeta</h2><button type="button" class="sw" role="switch" aria-checked="${s.card_on}" data-pyon="card_on" aria-label="Activar pago con tarjeta"></button></div>
  <div style="display:grid;gap:12px"><p class="mini" style="margin:0">Visa y Mastercard a través de la página segura de Redsys, con verificación 3D Secure del banco del cliente.</p><label>Texto para el cliente<input class="in" id="ctxt" value="${esc(s.card_text)}"></label></div></div>
  <div class="box ${s.bizum_on ? '' : 'off'}"><div class="pyh"><h2><span class="logo-m" style="background:#05c3c3">bizum</span> Bizum</h2><button type="button" class="sw" role="switch" aria-checked="${s.bizum_on}" data-pyon="bizum_on" aria-label="Activar Bizum"></button></div>
- <div style="display:grid;gap:12px"><p class="mini" style="margin:0">Bizum para tiendas online se contrata con tu banco y funciona a través de Redsys, con el mismo nº de comercio que la tarjeta.</p><label>Texto para el cliente<input class="in" id="btxt" value="${esc(s.bizum_text)}"></label></div></div>
+ <div style="display:grid;gap:12px"><p class="mini" style="margin:0">Bizum para tiendas online se contrata con tu banco y funciona a través de Redsys, con el mismo nº de comercio que la tarjeta. Pide al banco que lo active en tu terminal.</p><label>Texto para el cliente<input class="in" id="btxt" value="${esc(s.bizum_text)}"></label></div></div>
  <div class="box" style="grid-column:1/-1"><div class="pyh"><h2>Gastos de envío</h2><span class="mini">Se suman al total de cada pedido</span></div>
  <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><label>Coste por pedido (€, IVA incl.)<input class="in" id="shc" inputmode="decimal" value="${fx(s.ship_cost)}"></label><label>Envío gratis desde (€)<input class="in" id="shf" inputmode="decimal" value="${+s.ship_free ? fx(s.ship_free) : ''}" placeholder="Vacío: nunca gratis"></label><label>Zona de envío<input class="in" id="shz" value="${esc(s.ship_zone)}" placeholder="península"></label></div>
  <p class="mini" style="margin:10px 0 0">El cliente ve: «${shipNote()}» Los pedidos ya hechos conservan el coste que pagaron.</p></div>
@@ -933,6 +955,10 @@ document.addEventListener('click', async e => {
   if (d.dy) { S.dy = +d.dy; S.dm = ''; render(); return }
   if (d.dm !== undefined) { S.dm = S.dm === d.dm ? '' : d.dm; render(); return }
   if (d.gs) { S.gs = d.gs; render(); return }
+  if ('pstre' in d) { S.pst = null; render(); loadPst(); return }
+  if ('pmreal' in d) { $('#dlg').close(); if (S.pst && !S.pst.error && !payReady(S.pst, 'real')) { toast('Falta la clave real (REDSYS_KEY) o el nº de comercio en Supabase'); return } if (await upd('settings', 1, { pay_mode: 'real' }, 'Modo real activado: los pagos se cobran')) { S.set.pay_mode = 'real'; render() } return }
+  if (d.cpy) { try { await navigator.clipboard.writeText(d.cpy); toast('Copiado') } catch { toast('No se pudo copiar') } return }
+  if (d.pyon && !S.pay0) S.pay0 = { card_on: !!S.set.card_on, bizum_on: !!S.set.bizum_on };
   if (d.pyon) { S.set[d.pyon] = !S.set[d.pyon]; render(); return }
   if (d.ord) { ordDlg(S.orders.find(x => x.id == d.ord)); return }
   // cliente
@@ -1006,8 +1032,13 @@ document.addEventListener('submit', async e => {
     }
     if (id === 'fpay') {
       const nc = num($('#shc').value), nf = num($('#shf').value);
-      const patch = { card_on: !!S.set.card_on, bizum_on: !!S.set.bizum_on, card_text: val('#ctxt'), bizum_text: val('#btxt'), ship_cost: nc >= 0 ? r2(nc) : 0, ship_free: nf > 0 ? r2(nf) : 0, ship_zone: val('#shz') || 'península'};
-      must(await sb.from('settings').update(patch).eq('id', 1)); Object.assign(S.set, patch); render(); toast('Configuración guardada'); return
+      const pm = val('#pmode') === 'real' ? 'real' : 'pruebas', toReal = pm === 'real' && S.set.pay_mode !== 'real';
+      const p0 = S.pay0 || S.set, turnsOn = (S.set.card_on && !p0.card_on) || (S.set.bizum_on && !p0.bizum_on) || (pm !== (S.set.pay_mode === 'real' ? 'real' : 'pruebas') && (S.set.card_on || S.set.bizum_on));
+      if (turnsOn && S.pst && !S.pst.error && !payReady(S.pst, pm)) { toast('Faltan datos de Redsys para el modo ' + pm + ': guárdalos en Supabase antes de activar los pagos'); return }
+      const patch = { pay_mode: toReal ? S.set.pay_mode : pm, card_on: !!S.set.card_on, bizum_on: !!S.set.bizum_on, card_text: val('#ctxt'), bizum_text: val('#btxt'), ship_cost: nc >= 0 ? r2(nc) : 0, ship_free: nf > 0 ? r2(nf) : 0, ship_zone: val('#shz') || 'península'};
+      must(await sb.from('settings').update(patch).eq('id', 1)); Object.assign(S.set, patch); S.pay0 = null; render(); toast('Configuración guardada');
+      if (toReal) confirmDlg('¿Pasar a modo real?', 'Desde ese momento los pagos con tarjeta y Bizum <b>se cobran de verdad</b> en la cuenta del comercio y la tienda deja de mostrar el aviso «Tienda en pruebas». Hazlo cuando el banco te haya dado la clave real y la hayas guardado en Supabase.', 'Pasar a modo real', 'data-pmreal');
+      return
     }
     if (id === 'finv') {
       const em = val('#ive').toLowerCase(), nm = S.me ? (S.me.name || S.me.email) : val('#ivn');
