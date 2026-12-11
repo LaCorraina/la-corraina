@@ -458,3 +458,6 @@ code.cpl{font-size:12px;word-break:break-all}
 .pr.soon{font:600 16px Oswald,sans-serif;color:var(--soft)}
 .chip.asc{margin-right:6px;border-color:var(--red);color:var(--red)}
 .ascb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#fff4d6;border:2px solid #e6b54a;border-radius:12px;padding:10px 14px;margin:0 0 16px}
+.art.zm{cursor:zoom-in}
+.nph{position:absolute;right:8px;bottom:8px;background:#000a;color:#fff;font:600 12px Poppins;border-radius:99px;padding:3px 9px}
+.gal{display:grid;gap:12px;max-height:75vh;overflow:auto}.gal img{width:100%;border-radius:10px;display:block}
