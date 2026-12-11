@@ -478,3 +478,4 @@ aside .role .ubt .chip{flex:1 1 auto}
 .fths img{width:100%;height:100%;object-fit:cover;display:block}
 .finfo{white-space:pre-line;font-size:15px;line-height:1.45}
 .fch .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+@media(max-width:480px){.top .ubt{flex-direction:column;align-items:stretch;gap:4px}.top .ubt .chip{min-height:28px}}
