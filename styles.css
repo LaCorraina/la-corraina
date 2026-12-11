@@ -455,3 +455,6 @@ textarea.in{font:inherit;line-height:1.45}
 .pst-sum{margin:0;padding:8px 12px;border-radius:8px;font-size:14px}.pst-sum.ok{background:#eef2dc}.pst-sum.no{background:#f8e4e0}
 .pmode{display:flex;gap:8px;align-items:center;font-size:14px}.pmode .in{width:auto}
 code.cpl{font-size:12px;word-break:break-all}
+.pr.soon{font:600 16px Oswald,sans-serif;color:var(--soft)}
+.chip.asc{margin-right:6px;border-color:var(--red);color:var(--red)}
+.ascb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#fff4d6;border:2px solid #e6b54a;border-radius:12px;padding:10px 14px;margin:0 0 16px}
