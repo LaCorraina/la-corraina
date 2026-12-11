@@ -178,7 +178,7 @@ const navHTML = () => NAV[role()].map(([k, l, i]) => {
   const b = k === 'pedidos' ? S.orders.filter(isPend).length : k === 'cesta' ? cartQ() : k === 'bandeja' ? S.msgs.filter(m => m.sender === 'cliente' && !m.read).length : k === 'mensajes' ? S.msgs.filter(m => m.sender === 'admin' && !m.read).length : k === 'envios' ? S.orders.filter(o => o.status === 'preparado').length : 0;
   return `<button class="nv" data-go="${k}" ${S.view === k ? 'aria-current="page"' : ''}><svg><use href="#${i}"/></svg>${l}${b ? `<span class="bd">${b}</span>` : ''}</button>`
 }).join('');
-const userHTML = () => `<span class="ub"><b>${S.me ? esc(S.me.name || S.me.email) : 'Invitado'}</b><small>${S.me ? ROLE[S.me.role] || 'Cliente' : 'Sin registrar'}</small></span>${realAdmin() ? `<button class="chip asc" data-asclient title="${S.asClient ? 'Volver al panel de administración' : 'Ver la tienda tal como la ve un cliente'}">${S.asClient ? 'Volver a admin' : 'Ver como cliente'}</button>` : ''}<button class="chip" data-logout>${S.me ? 'Salir' : 'Entrar'}</button>`;
+const userHTML = () => `<span class="ub"><b>${S.me ? esc(S.me.name || S.me.email) : 'Invitado'}</b><small>${S.me ? ROLE[S.me.role] || 'Cliente' : 'Sin registrar'}</small></span><span class="ubt">${realAdmin() ? `<button class="chip asc" data-asclient title="${S.asClient ? 'Volver al panel de administración' : 'Ver la tienda tal como la ve un cliente'}">${S.asClient ? 'Volver a admin' : 'Ver como cliente'}</button>` : ''}<button class="chip" data-logout>${S.me ? 'Salir' : 'Entrar'}</button></span>`;
 
 const SOC = [['ig', 'Instagram'], ['fb', 'Facebook'], ['tt', 'TikTok'], ['xx', 'X (Twitter)'], ['yt', 'YouTube']];
 const SOCPH = { ig: 'instagram.com/lacorraina', fb: 'facebook.com/lacorraina', tt: 'tiktok.com/@lacorraina', xx: 'x.com/lacorraina', yt: 'youtube.com/@lacorraina' };
@@ -250,9 +250,19 @@ ${t !== 'set' ? installHTML() + `<div class="lqr"><button type="button" class="q
 const priceHTML = p => !hasP(p) ? `<span class="pr soon">Precio próximamente</span>` : pvp(p) !== +p.price ? `<span class="pw"><span class="pr off">${eur(pvp(p))}</span><s class="old">${eur(p.price)}</s>${dpc(p) ? `<span class="dtag">Precio distribuidor</span>` : ''}</span>` : `<span class="pr">${eur(p.price)}</span>`;
 const cardHTML = (p, pre) => {
   const inC = !pre && S.cart[p.id] || 0, dis = pre || !hasP(p) ? 'disabled' : '';
-  const ni = !pre && p.images ? p.images.length : 0;
-  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art${ni ? ' zm' : ''}" ${ni ? `data-gal="${p.id}" role="button" tabindex="0" aria-label="Ver ${ni > 1 ? 'las ' + ni + ' fotos' : 'la foto'} de ${esc(p.name)}"` : ''}>${pic(p)}${ni > 1 ? `<span class="nph">${ni} fotos</span>` : ''}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(S.view === 'tienda' && S.cat && inCat(p, S.cat) ? S.cat : (pcats(p)[0] || p.category_id)) || 'Categoría')}</span></div><div class="cb"><h3>${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small>${isLot(p) && lotTxt(p) && lotTxt(p) !== p.description ? `<small class="lotc">Incluye: ${esc(lotTxt(p))}</small>` : ''}<div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
+  const ni = !pre && p.images ? p.images.length : 0, fk = pre ? '' : `data-ficha="${p.id}"`;
+  return `<article class="card ${onOf(p) ? 'of' : ''}"><div class="art${pre ? '' : ' zm'}" ${fk} ${pre ? '' : `role="button" tabindex="0" aria-label="Ver la ficha de ${esc(p.name)}"`}>${pic(p)}${ni > 1 ? `<span class="nph">${ni} fotos</span>` : ''}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span><span class="ofb">Oferta</span>` : ''}<span class="tag">${esc(catName(S.view === 'tienda' && S.cat && inCat(p, S.cat) ? S.cat : (pcats(p)[0] || p.category_id)) || 'Categoría')}</span></div><div class="cb"><h3 ${fk} class="${pre ? '' : 'fkl'}">${esc(p.name || 'Nombre del artículo')}</h3><small>${esc(p.description || '')}</small>${isLot(p) && lotTxt(p) && lotTxt(p) !== p.description ? `<small class="lotc">Incluye: ${esc(lotTxt(p))}</small>` : ''}<div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
  ${`<div class="buy"><span class="qty"><button type="button" ${dis} data-qd="${p.id}" data-d="-1" aria-label="Una unidad menos">−</button><input class="qin" ${dis} type="number" min="1" max="99" value="${pre ? 1 : qv(p.id)}" data-qi="${p.id}" aria-label="Unidades de ${esc(p.name)}"><button type="button" ${dis} data-qd="${p.id}" data-d="1" aria-label="Una unidad más">+</button></span><button type="button" class="btn red" ${dis} data-add="${p.id}">Añadir</button></div>`}</div></article>`
+};
+const fichaDlg = p => {
+  const im = p.images || [], ok = hasP(p), inC = S.cart[p.id] || 0, dis = ok ? '' : 'disabled';
+  dlg(`<div class="fch"><div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><span class="mini">${esc(catNames(p))}</span><h2>${esc(p.name)}</h2>${p.description ? `<div class="ffmt">${esc(p.description)}</div>` : ''}</div><button class="chip" data-dclose aria-label="Cerrar">✕</button></div>
+<div class="fimg">${im.length ? `<img id="fmain" src="${esc(im[0])}" alt="${esc(p.name)}">` : LOGO}${onOf(p) ? `<span class="ofr">-${Math.round(p.offer_pct)}%</span>` : ''}</div>
+${im.length > 1 ? `<div class="fths">${im.map((u, k) => `<button type="button" data-fimg="${esc(u)}" aria-pressed="${k === 0}" aria-label="Foto ${k + 1}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>` : ''}
+${p.info ? `<div class="finfo">${esc(p.info)}</div>` : ''}${isLot(p) && lotTxt(p) ? `<div class="finfo"><b>Incluye:</b> ${esc(lotTxt(p))}</div>` : ''}
+<div class="row">${priceHTML(p)}${inC ? `<span class="inc">En la cesta: ${inC}</span>` : ''}</div>
+<div class="buy"><span class="qty"><button type="button" ${dis} data-qd="${p.id}" data-d="-1" aria-label="Una unidad menos">−</button><input class="qin" ${dis} type="number" min="1" max="99" value="${qv(p.id)}" data-qi="${p.id}" aria-label="Unidades de ${esc(p.name)}"><button type="button" ${dis} data-qd="${p.id}" data-d="1" aria-label="Una unidad más">+</button></span><button type="button" class="btn red" ${dis} data-add="${p.id}">Añadir a la cesta</button></div>
+<p class="mini" style="margin:0">${shipNote()}</p></div>`);
 };
 const stHTML = o => `<span class="st s-${STC[o.status]}">${STL[o.status]}</span>`;
 
@@ -436,7 +446,7 @@ tienda() {
   const srch = `<input class="srch" id="q" type="search" placeholder="Buscar en toda la tienda" value="${esc(S.q)}" aria-label="Buscar producto">`;
   const btns = `<button class="btn ghost" data-shop>Seguir comprando</button><button class="btn red" data-go="cesta">Ver cesta · ${cartQ()}</button>`;
   const grid = list => list.length ? `<div class="grid">${[...list].sort((a, b) => onOf(b) - onOf(a)).map(p => cardHTML(p)).join('')}</div>` : '<div class="empty">No hay artículos aquí por ahora.</div>';
-  if (q) { const list = vis.filter(p => (p.name + ' ' + p.description + ' ' + catNames(p)).toLowerCase().includes(q)); return `<div class="head"><div><div class="crumb"><button data-shop>Tienda</button>›<span>Búsqueda</span></div><h1>«${esc(S.q)}»</h1><p>${list.length} resultado${list.length === 1 ? '' : 's'}</p></div><div class="tools">${srch}${btns}</div></div>${grid(list)}` }
+  if (q) { const list = vis.filter(p => (p.name + ' ' + p.description + ' ' + (p.info || '') + ' ' + catNames(p)).toLowerCase().includes(q)); return `<div class="head"><div><div class="crumb"><button data-shop>Tienda</button>›<span>Búsqueda</span></div><h1>«${esc(S.q)}»</h1><p>${list.length} resultado${list.length === 1 ? '' : 's'}</p></div><div class="tools">${srch}${btns}</div></div>${grid(list)}` }
   if (S.cat) {
     const c = S.cat === 'ofertas' ? { name: 'Ofertas', description: 'Precios rebajados por tiempo limitado' } : S.cats.find(x => x.id == S.cat);
     if (!c) { S.cat = ''; return V.tienda() }
@@ -695,7 +705,7 @@ const lotHTML = () => {
 };
 const refreshPF = () => { if ($('#lotl')) $('#lotl').innerHTML = lotHTML(); $('#pvw').innerHTML = pvHTML(); $('#imgs').innerHTML = imgsHTML(); $('#ofx').classList.toggle('on', D.on_offer); $('#ofx').querySelectorAll('.oi').forEach(x => x.disabled = !D.on_offer) };
 const prodForm = (p, lot) => {
-  D = p ? { ...p, cat_ids: pcats(p), imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', cat_ids: [], description: '', price: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
+  D = p ? { ...p, cat_ids: pcats(p), imgs: p.images.map(url => ({ url })) } : { name: '', category_id: '', cat_ids: [], description: '', info: '', price: 0, on_offer: false, offer_pct: 0, visible: true, imgs: [] };
   D.dist = Object.fromEntries(S.pd.filter(x => p && x.product_id === p.id).map(x => [x.user_id, String(+x.pct).replace('.', ',')]));
   D.lot = !!(lot || isLot(p)); D.components = (p && p.components || []).map(c => ({ id: +c.id, qty: +c.qty || 1 }));
   if (D.lot && !p) { D.cat_ids = [/lote|cesta/i, /^otros$/i].map(rx => (S.cats.find(c => rx.test(c.name)) || {}).id).filter(Boolean); D.category_id = D.cat_ids[0] || '' }
@@ -706,7 +716,8 @@ const prodForm = (p, lot) => {
  <label>Precio PVP (€, IVA incl.)<input class="in" id="pp" inputmode="decimal" placeholder="Vacío = «Precio próximamente»" value="${D.price ? fx(D.price) : ''}"></label>
  <div><div class="lbh">Categorías ${ib('Marca todas las secciones de la tienda en las que quieres que aparezca el artículo. La primera que marques es la principal: es la que se ve en la etiqueta de la ficha.')}</div><div class="cks">${S.cats.map(c => `<label class="ck"><input type="checkbox" data-pcat="${c.id}" ${D.cat_ids.includes(c.id) ? 'checked' : ''}>${esc(c.name)}</label>`).join('') || '<span class="mini">Crea antes alguna categoría.</span>'}</div></div>
  ${dists().length ? `<div class="dstx"><div class="lbh">Descuento para distribuidores ${ib('Obligatorio: indica el descuento (%) que tendrá cada distribuidor en este artículo. Se resta del precio final (con la oferta, si la hay) y es el precio que verá y pagará ese distribuidor. Pon 0 si no tiene descuento.')}</div><div class="dstr">${dists().map(u => `<label><span>${esc(u.name || u.email)}${u.blocked ? ' <small class="mini">(bloqueado)</small>' : ''}</span><span class="dpi"><input class="in" inputmode="decimal" required data-dpu="${u.id}" value="${esc(D.dist[u.id] ?? '')}" aria-label="Descuento de ${esc(u.name || u.email)}">%</span></label>`).join('')}</div><div class="dsta"><span class="mini">Mismo descuento para todos:</span><span class="dpi"><input class="in" id="dpallv" inputmode="decimal" aria-label="Descuento para todos">%</span><button type="button" class="chip" data-dpall>Aplicar a todos</button></div></div>` : ''}
- <label>Descripción o formato (opcional)<input class="in" id="pw" placeholder="Ristra 500 g" value="${esc(D.description)}"></label>
+ <label>Formato <span class="mini">(se ve en la tarjeta de la tienda)</span><input class="in" id="pw" placeholder="Sobre de 100 g, Pieza 450 g, Paquete 1 kg…" value="${esc(D.description)}"></label>
+ <label>Ficha del artículo <span class="mini">(ingredientes, conservación… se ve al pulsar el artículo)</span><textarea class="in" id="pi" rows="6" placeholder="Ingredientes: …">${esc(D.info || '')}</textarea></label>
  <div><div style="font:500 14px Poppins;margin-bottom:6px">Imágenes <span class="mini">(hasta 6; la primera es la portada)</span></div><div class="imgs" id="imgs"></div></div>
  <div class="ofbox" id="ofx"><label class="ck"><input type="checkbox" id="pof" ${D.on_offer ? 'checked' : ''}>Artículo en oferta</label>
  <div class="f2"><label>Descuento (%)<input class="in oi" id="ppct" inputmode="decimal" value="${D.offer_pct ? fx(D.offer_pct).replace(',00', '') : ''}"></label><label>PVP en oferta (€)<input class="in oi" id="ppo" inputmode="decimal" value="${D.on_offer && D.offer_pct ? fx(pvp(D)) : ''}"></label></div><p class="mini" style="margin:0">Escribe el porcentaje o el precio final: el otro se calcula solo.</p></div>
@@ -850,7 +861,7 @@ document.addEventListener('input', e => {
   if (D && e.target.dataset.pcat) { const c = +e.target.dataset.pcat; D.cat_ids = e.target.checked ? [...new Set([...D.cat_ids, c])] : D.cat_ids.filter(x => x !== c); D.category_id = D.cat_ids[0] || ''; refreshPF(); return }
   if (D && e.target.closest('#pf')) {
     const id = e.target.id, v = e.target.value;
-    if (id === 'pn') D.name = v; else if (id === 'pw') D.description = v; else if (id === 'pa') D.visible = e.target.checked;
+    if (id === 'pn') D.name = v; else if (id === 'pw') D.description = v; else if (id === 'pi') D.info = v; else if (id === 'pa') D.visible = e.target.checked;
     else if (id === 'pof') { D.on_offer = e.target.checked; if (D.on_offer && !D.offer_pct) { D.offer_pct = 10; $('#ppct').value = '10'; $('#ppo').value = D.price ? fx(pvp(D)) : '' } }
     else if (id === 'pp') { D.price = num(v) || 0; if (D.on_offer) $('#ppo').value = D.price ? fx(pvp(D)) : '' }
     else if (id === 'ppct') { const x = num(v); D.offer_pct = x > 0 && x < 100 ? x : 0; $('#ppo').value = D.price && D.offer_pct ? fx(pvp(D)) : '' }
@@ -868,7 +879,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'ur' && $('#udpw')) { $('#udpw').hidden = !(t.value === 'distribuidor' && $('#udpw').dataset.was !== 'distribuidor'); return }
   if (['zc', 'zn', 'zd1', 'zd2', 'zr'].includes(t.id)) { S[t.id] = t.value; S.pg.clientes = 0; render(); return }
   if (t.id === 'ffa') { $('#fbox').hidden = !t.checked; $('#fnif').required = t.checked; return }
-  if (t.dataset.qi) { const p = prod(t.dataset.qi), left = 99; QTY[p.id] = Math.min(left, Math.max(1, parseInt(t.value) || 1)); t.value = QTY[p.id]; return }
+  if (t.dataset.qi) { const p = prod(t.dataset.qi), left = 99; QTY[p.id] = Math.min(left, Math.max(1, parseInt(t.value) || 1)); document.querySelectorAll(`[data-qi="${p.id}"]`).forEach(i => i.value = QTY[p.id]); return }
   if (t.dataset.ci) { const p = prod(t.dataset.ci), v = Math.min(99, Math.max(0, parseInt(t.value) || 0)); if (v) S.cart[p.id] = v; else delete S.cart[p.id]; saveCart(); render(); return }
   if (t.dataset.sel) { const id = +t.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id); render() }
   else if ('selall' in t.dataset) { document.querySelectorAll('[data-sel]').forEach(c => { const id = +c.dataset.sel; t.checked ? SEL.add(id) : SEL.delete(id) }); render() }
@@ -885,7 +896,8 @@ $('#dlg').addEventListener('close', () => { D = null; CD = null; $('#dlg').class
 const upd = async (table, id, patch, ok) => act(async () => { must(await sb.from(table).update(patch).eq('id', id)); }, ok);
 
 document.addEventListener('click', async e => {
-  const gl = e.target.closest('[data-gal]'); if (gl) { const p = prod(gl.dataset.gal); if (p) dlg(`<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><h2>${esc(p.name)}</h2><button class="chip" data-dclose aria-label="Cerrar">✕</button></div><div class="gal">${p.images.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`); return }
+  const fc = e.target.closest('[data-ficha]'); if (fc && !e.target.closest('#dlg')) { const p = prod(fc.dataset.ficha); if (p) fichaDlg(p); return }
+  const th = e.target.closest('[data-fimg]'); if (th) { const m = $('#fmain'); if (m) m.src = th.dataset.fimg; document.querySelectorAll('[data-fimg]').forEach(x => x.setAttribute('aria-pressed', x === th)); return }
   if (e.target.closest('[data-asclient]')) { S.asClient = !S.asClient; sessionStorage.setItem('lc-asc', S.asClient ? '1' : ''); S.view = NAV[role()][0][0]; history.replaceState(null, '', '#' + S.view); await loadAll(); render(); window.scrollTo(0, 0); return }
   if (e.target.closest('[data-home]')) { e.preventDefault(); S.cat = ''; S.q = ''; $('#added').classList.remove('on'); S.view = NAV[role()][0][0]; history.replaceState(null, '', '#' + S.view); window.scrollTo(0, 0); await reload(); toast('Inicio · datos actualizados'); return }
   const t = e.target.closest('button,[data-close]'); if (!t) return;
@@ -971,9 +983,9 @@ document.addEventListener('click', async e => {
   if (d.go === 'cesta') $('#added').classList.remove('on');
   if (d.go) { go(d.go); return }
   if (d.cat) { S.cat = d.cat; S.q = ''; go('tienda'); return }
-  if (d.qd) { const p = prod(d.qd), left = 99; QTY[p.id] = Math.min(left, Math.max(1, qv(p.id) + +d.d)); const i = document.querySelector(`[data-qi="${p.id}"]`); if (i) i.value = QTY[p.id]; return }
+  if (d.qd) { const p = prod(d.qd), left = 99; QTY[p.id] = Math.min(left, Math.max(1, qv(p.id) + +d.d)); document.querySelectorAll(`[data-qi="${p.id}"]`).forEach(i => i.value = QTY[p.id]); return }
   if (d.add) {
-    const p = prod(d.add), i = document.querySelector(`[data-qi="${p.id}"]`); const want = Math.max(1, parseInt(i && i.value) || qv(p.id)), left = 99 - (S.cart[p.id] || 0), n = Math.min(want, left); if (n <= 0) { toast('No quedan más unidades'); return }
+    const p = prod(d.add), i = (e.target.closest('.buy') || document).querySelector(`[data-qi="${p.id}"]`); if ($('#dlg').open && e.target.closest('#dlg')) $('#dlg').close(); const want = Math.max(1, parseInt(i && i.value) || qv(p.id)), left = 99 - (S.cart[p.id] || 0), n = Math.min(want, left); if (n <= 0) { toast('No quedan más unidades'); return }
     S.cart[p.id] = (S.cart[p.id] || 0) + n; QTY[p.id] = 1; saveCart(); render(); const a = $('#added'); $('#addedT').textContent = `${n} × ${p.name} añadido${n > 1 ? 's' : ''} a la cesta${n < want ? ' (no hay más stock)' : ''}.`; a.classList.add('on'); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove('on'), 7000); return
   }
   if ('shop' in d) { S.cat = ''; S.q = ''; $('#added').classList.remove('on'); go('tienda'); return }
@@ -1103,7 +1115,7 @@ document.addEventListener('submit', async e => {
       if (D.on_offer && !(D.offer_pct > 0)) { err.textContent = 'Indica el porcentaje o el PVP de la oferta, o desmarca «En oferta».'; $('#ppct').focus(); return }
       err.textContent = D.imgs.some(x => x.blob) ? 'Subiendo imágenes…' : '';
       const images = []; for (const x of D.imgs) images.push(x.blob ? await upload(x.blob, 'articulos') : x.url);
-      const data = { name: D.name.trim(), category_id: D.cat_ids[0], cat_ids: D.cat_ids, description: D.description.trim(), price: D.price > 0 ? r2(D.price) : null, on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images, components: D.lot ? D.components : [] };
+      const data = { name: D.name.trim(), category_id: D.cat_ids[0], cat_ids: D.cat_ids, description: D.description.trim(), info: (D.info || '').trim(), price: D.price > 0 ? r2(D.price) : null, on_offer: D.on_offer, offer_pct: D.on_offer ? D.offer_pct : 0, visible: D.visible, images, components: D.lot ? D.components : [] };
       const pid = f.dataset.id;
       let sid = pid; if (pid) must(await sb.from('products').update(data).eq('id', pid)); else sid = must(await sb.from('products').insert(data).select('id').single()).id;
       if (dists().length) must(await sb.from('product_dist').upsert(dists().map(u => ({ product_id: +sid, user_id: u.id, pct: r2(num(D.dist[u.id])) }))));
